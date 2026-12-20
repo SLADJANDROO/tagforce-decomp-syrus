@@ -1,4 +1,4 @@
-/* ThreadManForUser and friends on pthreads (port step 4b, docs/port_survey.md).
+/* ThreadManForUser and friends on pthreads or the optional SDL scheduler (port step 4b, docs/port_survey.md).
 
    The PSP is single-core with a strict priority scheduler, and the game relies on it (ehscript_yield_to: wake the
    main thread, which preempts the scene thread and suspends it). Model: one global lock is the CPU. A thread runs
@@ -8,24 +8,38 @@
    ponytail: global lock + one condition variable broadcast on every change (O(threads) per wakeup, fine for ~10
    threads); timers do not preempt a running thread, a delay that expired is seen at the next scheduling point. */
 #define _GNU_SOURCE
+#ifdef HOST_SDL_KERNEL
+#include <SDL3/SDL.h>
+#include <setjmp.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+#else
 #include <malloc.h>
 #include <pthread.h>
 #include <signal.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 #include <time.h>
-#include <unistd.h>
 
 #define ERR_TIMEOUT 0x800201A8
 #define ERR_NOMSG 0x800201B2
 #define ERR_UID 0x800200CB
 
+#ifndef HOST_SDL_KERNEL
 void *__libc_malloc(size_t n);
 void *__libc_memalign(size_t align, size_t n);
 void __libc_free(void *p);
-int dprintf(int fd, const char *fmt, ...);
+#define block_alloc __libc_memalign
+#define block_free __libc_free
+#else
+#define block_alloc SDL_aligned_alloc
+#define block_free SDL_aligned_free
+#endif
 void host_gfx_release(void);
 unsigned int host_buttons(void);
 
@@ -42,7 +56,9 @@ struct Thr {
     Entry entry;
     unsigned int args;
     void *argp;
+#ifndef HOST_SDL_KERNEL
     pthread_t pt;
+#endif
     char name[32];
 };
 
@@ -61,19 +77,44 @@ static Block blk[NOBJ];
 /* uids: kind * 0x1000 + index (index 0 unused) */
 enum { K_THR = 1, K_SEMA, K_EVF, K_MBX, K_BLK, K_CB };
 
+#ifdef HOST_SDL_KERNEL
+static SDL_Mutex *cpu;
+static SDL_Condition *cv;
+#ifdef _MSC_VER
+#define HOST_LOCAL __declspec(thread)
+#else
+#define HOST_LOCAL __thread
+#endif
+static HOST_LOCAL Thr *self;
+/* A guest exit must return through the SDL thread entry so SDL can clean up TLS. */
+static HOST_LOCAL jmp_buf exit_point;
+static void lock_cpu(void) { SDL_LockMutex(cpu); }
+static void unlock_cpu(void) { SDL_UnlockMutex(cpu); }
+static void notify_threads(void) { SDL_BroadcastCondition(cv); }
+static void wait_for_change(void) { SDL_WaitCondition(cv, cpu); }
+#else
 static pthread_mutex_t cpu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static __thread Thr *self;
+static void lock_cpu(void) { pthread_mutex_lock(&cpu); }
+static void unlock_cpu(void) { pthread_mutex_unlock(&cpu); }
+static void notify_threads(void) { pthread_cond_broadcast(&cv); }
+static void wait_for_change(void) { pthread_cond_wait(&cv, &cpu); }
+#endif
 static long long t0;
 static int trace_sched;   /* env TAGFORCE_TRACE_SCHED: log every switch */
 static int trace_pad;     /* env TAGFORCE_TRACE_PAD: pad poll count against time and frames (for TAGFORCE_PAD) */
 
 long long host_now_us(void)
 {
+#ifdef HOST_SDL_KERNEL
+    return (long long)(SDL_GetTicksNS() / 1000);
+#else
     struct timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+#endif
 }
 
 static void *obj(int uid, int kind, void *base, int size)
@@ -84,7 +125,7 @@ static void *obj(int uid, int kind, void *base, int size)
         return 0;
     return (char *)base + i * size;
 }
-#define OBJ(uid, kind, arr) ((__typeof__(&arr[0]))obj(uid, kind, arr, sizeof arr[0]))
+#define OBJ(uid, kind, arr) obj(uid, kind, arr, sizeof arr[0])
 
 static int alloc(int kind, void *base, int size, int n)
 {
@@ -98,7 +139,7 @@ static int alloc(int kind, void *base, int size, int n)
             return kind << 12 | i;
         }
     }
-    dprintf(2, "kernel: out of objects (kind %d)\n", kind);
+    fprintf(stderr, "kernel: out of objects (kind %d)\n", kind);
     abort();
 }
 #define ALLOC(kind, arr) alloc(kind, arr, sizeof arr[0], sizeof arr / sizeof arr[0])
@@ -135,7 +176,7 @@ static int block(int (*pred)(Thr *), long long deadline)
     me->pred = pred;
     me->deadline = deadline;
     host_gfx_release();   /* another thread may draw next (window.c) */
-    pthread_cond_broadcast(&cv);
+    notify_threads();
     for (;;) {
         /* one clock read for both tests: with two, a deadline expiring between them put the thread in the untimed
            wait below while it was already ready; the others then saw it as the best thread and waited for it too
@@ -145,6 +186,10 @@ static int block(int (*pred)(Thr *), long long deadline)
         if (ready_at(me, now) && best() == me)
             break;
         if (me->deadline && !me->pred(me) && now < me->deadline) {
+#ifdef HOST_SDL_KERNEL
+            /* SDL waits in milliseconds. Round up and recheck the original deadline. */
+            SDL_WaitConditionTimeout(cv, cpu, (Sint32)((me->deadline - now + 999) / 1000));
+#else
             struct timespec ts;
             long long d = me->deadline - now + 1;
 
@@ -156,13 +201,14 @@ static int block(int (*pred)(Thr *), long long deadline)
                 ts.tv_nsec -= 1000000000;
             }
             pthread_cond_timedwait(&cv, &cpu, &ts);
+#endif
         } else {
-            pthread_cond_wait(&cv, &cpu);
+            wait_for_change();
         }
     }
     r = pred(me) ? 0 : (int)ERR_TIMEOUT;
     if (trace_sched)
-        dprintf(2, "sched %lld: run %s\n", host_now_us() - t0, me->name);
+        fprintf(stderr, "sched %lld: run %s\n", host_now_us() - t0, me->name);
     me->pred = 0;
     me->deadline = 0;
     return r;
@@ -174,7 +220,7 @@ static int p_false(Thr *t) { return 0; }
 /* after readying another thread: give it the CPU if it outranks this one */
 static void preempt(void)
 {
-    pthread_cond_broadcast(&cv);
+    notify_threads();
     if (best() != self)
         block(p_true, 0);
 }
@@ -186,38 +232,68 @@ static long long deadline_of(unsigned int *timeout)
 
 /* --- threads --- */
 
+static int kernel_init(void);
 extern int crt0_thread_prio;   /* user_main's priority (BOOT data) */
+
+#ifdef HOST_SDL_KERNEL
+int host_scheduler_run(void (*entry)(void))
+{
+    if (!entry || !kernel_init())
+        return 1;
+    if (setjmp(exit_point) == 0) {
+        entry();
+        unlock_cpu();
+    }
+    return 0;
+}
+#endif
 
 #ifdef HOST_SDL_VIDEO
 #include "video/dispatch.h"
-static void kernel_init(void);
 extern void __real_main(void);
 
 static void start_game(void)
 {
+#ifdef HOST_SDL_KERNEL
+    if (host_scheduler_run(__real_main))
+        fprintf(stderr, "kernel: scheduler initialization failed\n");
+#else
     kernel_init();
     __real_main();
+#endif
 }
 
 int __wrap_main(void)
 {
     return host_video_loop(start_game);
 }
-#else
-__attribute__((constructor))
+#elif !defined(HOST_SDL_KERNEL)
+__attribute__((constructor)) static void start_kernel(void) { kernel_init(); }
 #endif
-static void kernel_init(void)
+static int kernel_init(void)
 {
+#ifdef HOST_SDL_KERNEL
+    cpu = SDL_CreateMutex();
+    cv = SDL_CreateCondition();
+    if (!cpu || !cv) {
+        SDL_DestroyCondition(cv);
+        SDL_DestroyMutex(cpu);
+        return 0;
+    }
+#endif
     t0 = host_now_us();
+#if defined(__GLIBC__)
     /* every allocation from the brk heap, below 0x80000000: the game keeps addresses in 31-bit fields (HeapEnt) */
     mallopt(M_MMAP_MAX, 0);
+#endif
     trace_sched = getenv("TAGFORCE_TRACE_SCHED") != 0;
     trace_pad = getenv("TAGFORCE_TRACE_PAD") != 0;
-    pthread_mutex_lock(&cpu);
+    lock_cpu();
     thr[1].used = 1;
     thr[1].prio = crt0_thread_prio;
     strcpy(thr[1].name, "user_main");
     self = &thr[1];
+    return 1;
 }
 
 static void thread_end(int status)
@@ -225,16 +301,30 @@ static void thread_end(int status)
     self->done = 1;
     self->status = status;
     host_gfx_release();   /* a thread that drew (the movie's display thread) must not die owning the GL context */
-    pthread_cond_broadcast(&cv);
-    pthread_mutex_unlock(&cpu);
+    notify_threads();
+    unlock_cpu();
+#ifdef HOST_SDL_KERNEL
+    longjmp(exit_point, 1);
+#else
     pthread_exit(0);
+#endif
 }
 
+#ifdef HOST_SDL_KERNEL
+static int SDLCALL thread_main(void *arg)
+#else
 static void *thread_main(void *arg)
+#endif
 {
     Thr *t = arg;
-
-    pthread_mutex_lock(&cpu);
+#ifdef HOST_SDL_KERNEL
+    void *copy = t->argp;
+    if (setjmp(exit_point)) {
+        SDL_free(copy);
+        return 0;
+    }
+#endif
+    lock_cpu();
     self = t;
     block(p_true, 0);
     thread_end(t->entry(t->args, t->argp));
@@ -256,22 +346,43 @@ int sceKernelCreateThread(const char *name, Entry entry, int prio, int stack, un
 int sceKernelStartThread(int uid, unsigned int args, void *argp)
 {
     Thr *t = OBJ(uid, K_THR, thr);
+#ifdef HOST_SDL_KERNEL
+    SDL_Thread *worker;
+#else
     pthread_attr_t a;
+#endif
 
     if (!t)
         return ERR_UID;
     t->args = args;
     t->argp = 0;
     if (argp && args) {   /* the PSP copies the arguments to the new thread's stack */
+#ifdef HOST_SDL_KERNEL
+        t->argp = SDL_malloc(args);
+#else
         t->argp = __libc_malloc(args);
+#endif
+        if (!t->argp)
+            return (int)0x80020190;
         memcpy(t->argp, argp, args);
     }
     t->done = 0;
+#ifdef HOST_SDL_KERNEL
+    worker = SDL_CreateThread(thread_main, t->name, t);
+    if (!worker) {
+        SDL_free(t->argp);
+        t->argp = NULL;
+        t->done = 1;
+        return (int)0x80020190;
+    }
+    SDL_DetachThread(worker);
+#else
     pthread_attr_init(&a);
     pthread_attr_setstacksize(&a, 1 << 20);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     pthread_create(&t->pt, &a, thread_main, t);
     pthread_attr_destroy(&a);
+#endif
     preempt();
     return 0;
 }
@@ -412,7 +523,7 @@ int sceKernelDeleteSema(int uid)
     if (!s)
         return ERR_UID;
     s->used = 0;
-    pthread_cond_broadcast(&cv);
+    notify_threads();
     return 0;
 }
 
@@ -633,7 +744,7 @@ static int blk_free(int uid)
 
     if (!b)
         return ERR_UID;
-    __libc_free(b->ptr);
+    block_free(b->ptr);
     b->used = 0;
     return 0;
 }
@@ -649,22 +760,24 @@ int sceKernelAllocateFpl(int uid, void **data, unsigned int *timeout)
 
     if (!b)
         return ERR_UID;
-    *data = __libc_memalign(64, b->size);
+    *data = block_alloc(64, b->size);
+    if (!*data)
+        return (int)0x80020190;
     memset(*data, 0, b->size);
     return 0;
 }
 
 int sceKernelAllocateFplCB(int uid, void **data, unsigned int *timeout) { return sceKernelAllocateFpl(uid, data, timeout); }
 int sceKernelTryAllocateFpl(int uid, void **data) { return sceKernelAllocateFpl(uid, data, 0); }
-int sceKernelFreeFpl(int uid, void *data) { __libc_free(data); return 0; }
+int sceKernelFreeFpl(int uid, void *data) { block_free(data); return 0; }
 int sceKernelDeleteFpl(int uid) { Block *b = OBJ(uid, K_BLK, blk); if (b) b->used = 0; return 0; }
 
 int sceKernelCreateVpl(const char *name, int part, int attr, int size, void *opt) { return blk_new(size, 0); }
 
 int sceKernelTryAllocateVpl(int uid, unsigned int size, void **data)
 {
-    *data = __libc_memalign(64, size);
-    return 0;
+    *data = block_alloc(64, size);
+    return *data ? 0 : (int)0x80020190;
 }
 
 int sceKernelAllocateVpl(int uid, unsigned int size, void **data, unsigned int *timeout)
@@ -672,13 +785,15 @@ int sceKernelAllocateVpl(int uid, unsigned int size, void **data, unsigned int *
     return sceKernelTryAllocateVpl(uid, size, data);
 }
 
-int sceKernelFreeVpl(int uid, void *data) { __libc_free(data); return 0; }
+int sceKernelFreeVpl(int uid, void *data) { block_free(data); return 0; }
 int sceKernelDeleteVpl(int uid) { Block *b = OBJ(uid, K_BLK, blk); if (b) b->used = 0; return 0; }
 
 int sceKernelAllocPartitionMemory(int part, const char *name, int type, unsigned int size, void *addr)
 {
-    void *p = __libc_memalign(64, size);
+    void *p = block_alloc(64, size);
 
+    if (!p)
+        return (int)0x80020190;
     memset(p, 0, size);
     return blk_new(size, p);
 }
@@ -709,21 +824,30 @@ int sceKernelLibcTime(int *t)
     return r;
 }
 
+static long long wall_time_us(void)
+{
+#ifdef HOST_SDL_KERNEL
+    SDL_Time stamp;
+    return SDL_GetCurrentTime(&stamp) ? stamp / 1000 : (long long)time(NULL) * 1000000;
+#else
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (long long)tv.tv_sec * 1000000 + tv.tv_usec;
+#endif
+}
+
 int sceKernelLibcGettimeofday(void *tp, void *tzp)
 {
-    struct timeval tv;
-
-    gettimeofday(&tv, 0);
+    long long now = wall_time_us();
     if (tp) {
-        ((int *)tp)[0] = (int)tv.tv_sec;
-        ((int *)tp)[1] = (int)tv.tv_usec;
+        ((int *)tp)[0] = (int)(now / 1000000);
+        ((int *)tp)[1] = (int)(now % 1000000);
     }
     return 0;
 }
 
 int sceRtcGetCurrentTick(unsigned long long *tick)
 {
-    struct timeval tv;
     const char *fixed = getenv("TAGFORCE_RTC");   /* the game seeds rand() with it: fixed = repeatable runs */
 
     if (fixed) {
@@ -731,8 +855,7 @@ int sceRtcGetCurrentTick(unsigned long long *tick)
         return 0;
     }
 
-    gettimeofday(&tv, 0);
-    *tick = (unsigned long long)tv.tv_sec * 1000000 + tv.tv_usec + 62135596800000000ULL;   /* from 0001-01-01 */
+    *tick = wall_time_us() + 62135596800000000ULL;   /* from 0001-01-01 */
     return 0;
 }
 
@@ -765,7 +888,7 @@ static void pad_fill(unsigned int *pad, int count)
     host_pad_polls++;
     if (trace_pad && host_pad_polls % 100 == 0) {
         extern unsigned int frame_no;   /* ge.c */
-        dprintf(2, "pad: poll %u at %lld ms, frame %u\n", host_pad_polls, (host_now_us() - t0) / 1000, frame_no);
+        fprintf(stderr, "pad: poll %u at %lld ms, frame %u\n", host_pad_polls, (host_now_us() - t0) / 1000, frame_no);
     }
     for (i = 0; i < count; i++, pad += 4) {   /* SceCtrlData: time, buttons, lx, ly, reserved[6] */
         pad[0] = sceKernelGetSystemTimeLow();
@@ -858,16 +981,17 @@ void host_cpu_leave(void)
     self->pred = p_false;
     self->deadline = 0;
     host_gfx_release();
-    pthread_cond_broadcast(&cv);
-    pthread_mutex_unlock(&cpu);
+    notify_threads();
+    unlock_cpu();
 }
 
 void host_cpu_enter(void)
 {
-    pthread_mutex_lock(&cpu);
+    lock_cpu();
     block(p_true, 0);
 }
 
+#ifndef HOST_SDL_KERNEL
 /* --- SIGUSR1: every game thread's state on stderr (the "frames stop" hang of step 5a; `kill -USR1 <pid>`) --- */
 
 static void dump_threads(int sig)
@@ -908,10 +1032,12 @@ static void dump_threads(int sig)
 
 __attribute__((constructor)) static void dump_init(void) { signal(SIGUSR1, dump_threads); }
 
+#endif
+
 /* --- exit --- */
 
 int sceKernelExitGame(void)
 {
-    dprintf(2, "sceKernelExitGame\n");
+    fprintf(stderr, "sceKernelExitGame\n");
     _Exit(0);
 }

@@ -1,4 +1,4 @@
-name: Portable audio and window tests
+name: Portable host services
 on:
   workflow_dispatch:
   push:
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  audio:
+  host-services:
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +33,6 @@ jobs:
         run: |
           mkdir -p build/host-check
           for unit in platform/pc/{audio,audio/sdl,window,video/sdl_window,video/dispatch,kernel,ge,io,utility,atrac,mpeg,media/sdl_process,host_paths}.c; do
-            gcc -m32 -mno-sse -std=gnu89 -pthread -O2 -DHOST_SDL_VIDEO -DHOST_SDL_MEDIA -DNON_MATCHING \
+            gcc -m32 -mno-sse -std=gnu89 -pthread -O2 -DHOST_SDL_KERNEL -DHOST_SDL_AUDIO -DHOST_SDL_VIDEO -DHOST_SDL_MEDIA -DNON_MATCHING \
               -Ibuild/deps/include -iquote include -c "$unit" -o "build/host-check/$(basename "$unit").o"
           done

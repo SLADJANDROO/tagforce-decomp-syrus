@@ -36,6 +36,7 @@ AUDIO = os.environ.get("TAGFORCE_AUDIO_BACKEND", "alsa")
 if AUDIO not in ("alsa", "sdl"):
     raise SystemExit("TAGFORCE_AUDIO_BACKEND must be alsa or sdl")
 if AUDIO == "sdl":
+    PCFLAGS.append("-DHOST_SDL_AUDIO")
     LIBS[LIBS.index("-lasound")] = "-lSDL3"
 VIDEO = os.environ.get("TAGFORCE_VIDEO_BACKEND", "glx")
 if VIDEO not in ("glx", "sdl"):
@@ -53,6 +54,13 @@ if MEDIA == "sdl":
     PCFLAGS.append("-DHOST_SDL_MEDIA")
     if "-lSDL3" not in LIBS:
         LIBS.append("-lSDL3")
+KERNEL = os.environ.get("TAGFORCE_KERNEL_BACKEND", "pthread")
+if KERNEL not in ("pthread", "sdl"):
+    raise SystemExit("TAGFORCE_KERNEL_BACKEND must be pthread or sdl")
+if KERNEL == "sdl":
+    if VIDEO != "sdl":
+        raise SystemExit("The SDL scheduler requires TAGFORCE_VIDEO_BACKEND=sdl")
+    PCFLAGS.append("-DHOST_SDL_KERNEL")
 OUT = "build/host"
 
 

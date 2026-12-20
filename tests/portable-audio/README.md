@@ -63,3 +63,20 @@ codec fidelity. The address test covers distinct native pointers with matching
 low bits and the emulated video memory mirror. A packed MPEG access unit refuses
 an address above UINT32_MAX. A guest address translator is still needed before
 enabling 64-bit game execution.
+
+## Scheduler and channel tests
+
+The experimental SDL scheduler runs the priority queue under one mutex.
+The video thread stays outside the guest scheduler. Each worker returns to
+its own entry point on guest exit and releases its argument copy. Condition
+timeouts round up to milliseconds and recheck monotonic deadlines. Check
+actual game pacing before changing defaults. The Linux SIGUSR1 debugger
+remains specific to the pthread backend.
+
+    TAGFORCE_KERNEL_BACKEND=sdl TAGFORCE_VIDEO_BACKEND=sdl \
+    TAGFORCE_AUDIO_BACKEND=sdl TAGFORCE_MEDIA_BACKEND=sdl make host-link
+
+This command still targets the 32-bit Linux game host. The test programs
+also run on native Windows and macOS. They exercise priority handoff, explicit
+thread exit, semaphores, timeout, aligned memory, RTC override and silent WAV
+capture. They do not prove compatibility of packed game data on a 64-bit OS.

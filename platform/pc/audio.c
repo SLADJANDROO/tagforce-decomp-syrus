@@ -2,11 +2,15 @@
    The selected device backend owns playback and backpressure. */
 #define _GNU_SOURCE
 #include "audio/device.h"
+#ifdef HOST_SDL_AUDIO
+#include <SDL3/SDL.h>
+#else
 #include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 long long host_now_us(void);
 void host_sleep_until(long long deadline);
@@ -23,7 +27,11 @@ typedef struct {
 } Ch;
 
 static Ch ch[8];
+#ifdef HOST_SDL_AUDIO
+static SDL_IOStream *capture;
+#else
 static int wav_fd = -1;
+#endif
 static long long wav_frames;
 
 static const char *device(void)
@@ -53,12 +61,45 @@ static void wav_open(void)
     static const unsigned char hdr[44] = { 'R','I','F','F', 0,0,0,0, 'W','A','V','E', 'f','m','t',' ', 16,0,0,0, 1,0, 2,0,
         0x44,0xAC,0,0, 0x10,0xB1,2,0, 4,0, 16,0, 'd','a','t','a', 0,0,0,0 };
 
-    if (!p || wav_fd >= 0)
+    if (!p || !*p)
+        return;
+#ifdef HOST_SDL_AUDIO
+    if (capture)
+        return;
+    capture = SDL_IOFromFile(p, "w+b");
+    if (!capture || SDL_WriteIO(capture, hdr, sizeof hdr) != sizeof hdr) {
+        fprintf(stderr, "audio: cannot initialize WAV capture\n");
+        if (capture)
+            SDL_CloseIO(capture);
+        capture = NULL;
+    }
+#else
+    if (wav_fd >= 0)
         return;
     wav_fd = open(p, O_RDWR | O_CREAT | O_TRUNC, 0644);
     if (wav_fd < 0)
         return;
     write(wav_fd, hdr, 44);
+#endif
+}
+
+static int capture_write(const void *data, int bytes, long long offset)
+{
+#ifdef HOST_SDL_AUDIO
+    if (SDL_SeekIO(capture, offset, SDL_IO_SEEK_SET) == offset &&
+        SDL_WriteIO(capture, data, bytes) == (size_t)bytes && SDL_FlushIO(capture))
+        return 1;
+    SDL_CloseIO(capture);
+    capture = NULL;
+#else
+    if (pwrite(wav_fd, data, bytes, offset) == bytes)
+        return 1;
+    close(wav_fd);
+    wav_fd = -1;
+#endif
+    fprintf(stderr, "audio: capture disabled after write failure\n");
+    wav_frames = 0;
+    return 0;
 }
 
 /* adds a block at a channel's cursor: the file is the running mix of every channel */
@@ -68,25 +109,33 @@ static void wav_add(Ch *c, const short *s, int n)
     long long off = 44 + c->cursor * 4;
     int i, got;
 
+#ifdef HOST_SDL_AUDIO
+    if (!capture || SDL_SeekIO(capture, off, SDL_IO_SEEK_SET) != off)
+        return;
+    got = (int)SDL_ReadIO(capture, old, n * 4);
+#else
     if (wav_fd < 0)
         return;
     got = pread(wav_fd, old, n * 4, off);
     if (got < 0)
         got = 0;
+#endif
     memset((char *)old + got, 0, n * 4 - got);
     for (i = 0; i < n * 2; i++) {
         int v = old[i] + s[i];
         old[i] = v < -0x8000 ? -0x8000 : v > 0x7FFF ? 0x7FFF : v;
     }
-    pwrite(wav_fd, old, n * 4, off);
+    if (!capture_write(old, n * 4, off))
+        return;
     if (c->cursor + n > wav_frames) {
         unsigned int d = (wav_frames = c->cursor + n) * 4, r = d + 36;
         unsigned char b[4];
 
         b[0] = r; b[1] = r >> 8; b[2] = r >> 16; b[3] = r >> 24;
-        pwrite(wav_fd, b, 4, 4);
+        if (!capture_write(b, 4, 4))
+            return;
         b[0] = d; b[1] = d >> 8; b[2] = d >> 16; b[3] = d >> 24;
-        pwrite(wav_fd, b, 4, 40);
+        capture_write(b, 4, 40);
     }
 }
 
@@ -94,6 +143,8 @@ static Ch *get(int i) { return i >= 0 && i < 8 && ch[i].used ? &ch[i] : 0; }
 
 int sceAudioChReserve(int i, int samples, int format)
 {
+    if (samples < 0 || samples > 0xFFC0)
+        return (int)0x80260002;
     if (i < 0)
         for (i = 0; i < 8 && ch[i].used; i++)
             ;
@@ -126,6 +177,8 @@ int sceAudioSetChannelDataLen(int i, int samples)
 
     if (!c)
         return (int)0x80260001;
+    if (samples < 0 || samples > 0xFFC0)
+        return (int)0x80260002;
     c->len = samples;
     return 0;
 }
