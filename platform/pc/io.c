@@ -8,6 +8,7 @@
    table and a root directory without entries), so every lookup misses and the game keeps opening files by name.
    The Async calls run synchronously and keep the result for sceIoWaitAsync/sceIoPollAsync. */
 #define _GNU_SOURCE
+#include "host_paths.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -78,17 +79,6 @@ static const char *root(void)
     return r && *r ? r : ".";
 }
 
-void host_save_dir(char *out, int n)
-{
-    const char *s = getenv("TAGFORCE_SAVE");
-    const char *home = getenv("HOME");
-
-    if (s && *s)
-        cat3(out, n, s, "", "");
-    else
-        cat3(out, n, home ? home : ".", "/.local/share/tagforce/ms0", "");
-}
-
 /* The PSP's file systems ignore case and the game relies on it (it asks for duel/cutin_da_faces/DA_boy_R10.gim,
    the disc has da_boy_R10.gim; the duel start retried that open forever). When the path does not exist, each
    component that is missing is replaced by the directory entry that matches without case. Same length, in place;
@@ -135,7 +125,9 @@ static int host_path(const char *psp, char *out, int n)
     } else if (!strncmp(psp, "disc0:", 6) || !strncmp(psp, "umd0:", 5)) {
         cat3(out, n, root(), colon[1] == '/' ? "" : "/", colon + 1);
     } else if (!strncmp(psp, "ms0:", 4) || !strncmp(psp, "fatms0:", 7)) {
-        host_save_dir(base, sizeof base);
+        if (!host_save_dir(base, sizeof base) || n <= 0 ||
+            strlen(base) + (colon[1] != '/') + strlen(colon + 1) >= (size_t)n)
+            return 0;
         cat3(out, n, base, colon[1] == '/' ? "" : "/", colon + 1);
     } else {
         return 0;

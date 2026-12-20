@@ -36,3 +36,15 @@ remain on the submitting thread. Do not wait for the scheduler from a video job.
 The dummy driver tests do not require a GPU. The Linux offscreen test needs
 desktop OpenGL 3.3, EGL and Mesa. A passing test does not qualify a game build.
 Native Windows and macOS still require host linker, OS and address-layout work.
+
+## Save and cache roots
+
+| Host | Save root | Cache root |
+|---|---|---|
+| Linux | $HOME/.local/share/tagforce/ms0 | $XDG_CACHE_HOME/tagforce or $HOME/.cache/tagforce |
+| Windows | %LOCALAPPDATA%/TagForce/ms0 | %LOCALAPPDATA%/TagForce/Cache |
+| macOS | $HOME/Library/Application Support/TagForce/ms0 | $HOME/Library/Caches/TagForce |
+
+TAGFORCE_SAVE overrides the save root. Paths exceeding the caller's buffer
+are rejected. Path tests exercise string resolution only. Windows wide-path
+file operations and the POSIX media subprocess layer still need adapters.

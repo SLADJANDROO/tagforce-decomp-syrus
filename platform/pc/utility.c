@@ -13,7 +13,7 @@
 #include <sys/stat.h>
 #include "savedata.h"
 
-void host_save_dir(char *out, int n);
+#include "host_paths.h"
 void host_make_parents(char *path);
 
 enum { NONE, INIT, VISIBLE, QUIT, FINISHED };
@@ -26,12 +26,16 @@ enum { NONE, INIT, VISIBLE, QUIT, FINISHED };
 
 static int sd_status, md_status;
 
-static void sd_path(const SaveParam *p, const char *file, char *out, int n)
+static int sd_path(const SaveParam *p, const char *file, char *out, int n)
 {
     char dir[512];
 
-    host_save_dir(dir, sizeof dir);
-    snprintf(out, n, "%s/PSP/SAVEDATA/%.13s%.20s/%s", dir, p->game_name, p->save_name, file ? file : "");
+    int written;
+
+    if (!host_save_dir(dir, sizeof dir))
+        return 0;
+    written = snprintf(out, n, "%s/PSP/SAVEDATA/%.13s%.20s/%s", dir, p->game_name, p->save_name, file ? file : "");
+    return written >= 0 && written < n;
 }
 
 static long file_size(const char *path)
@@ -47,7 +51,8 @@ static int sd_load(SaveParam *p)
     int fd;
     long n;
 
-    sd_path(p, p->file_name, path, sizeof path);
+    if (!sd_path(p, p->file_name, path, sizeof path))
+        return ERR_RW_ACCESS;
     if ((fd = open(path, O_RDONLY)) < 0)
         return ERR_LOAD_NO_DATA;
     /* read(), not fread(): the game's newlib defines fread (BOOT/libc_stdio.c, its own FILE layout) and that
@@ -67,7 +72,8 @@ static int sd_save(SaveParam *p)
     char path[640];
     FILE *f;
 
-    sd_path(p, p->file_name, path, sizeof path);
+    if (!sd_path(p, p->file_name, path, sizeof path))
+        return ERR_RW_ACCESS;
     host_make_parents(path);
     if (!(f = fopen(path, "wb")))
         return ERR_SAVE_ACCESS;
@@ -81,11 +87,13 @@ static int sd_delete(SaveParam *p)
 {
     char path[640];
 
-    sd_path(p, p->file_name, path, sizeof path);
+    if (!sd_path(p, p->file_name, path, sizeof path))
+        return ERR_RW_ACCESS;
     if (file_size(path) < 0)
         return ERR_DELETE_NO_DATA;
     unlink(path);
-    sd_path(p, 0, path, sizeof path);
+    if (!sd_path(p, 0, path, sizeof path))
+        return ERR_RW_ACCESS;
     rmdir(path);
     fprintf(stderr, "savedata: delete %s\n", path);
     return 0;
@@ -109,7 +117,8 @@ static int sd_sizes(SaveParam *p)
         free_info[2] = 65536 * 32;
         snprintf((char *)&free_info[3], 8, "%d MB", 2048);
     }
-    sd_path(p, p->file_name, path, sizeof path);
+    if (!sd_path(p, p->file_name, path, sizeof path))
+        return ERR_RW_ACCESS;
     size = file_size(path);
     if (data_info) {
         int *info = (int *)((char *)data_info + 0x24);
@@ -149,7 +158,8 @@ static int sd_getsize(SaveParam *p)
         si[12] = 0;
         snprintf((char *)&si[13], 8, "0 KB");
     }
-    sd_path(p, p->file_name, path, sizeof path);
+    if (!sd_path(p, p->file_name, path, sizeof path))
+        return ERR_RW_ACCESS;
     return file_size(path) < 0 ? ERR_RW_NO_DATA : 0;
 }
 

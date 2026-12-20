@@ -7,6 +7,7 @@
    ponytail: one synchronous ffmpeg per new clip (a few hundred ms, once per clip per machine); a decode thread or
    ffmpeg's stdin/stdout pipes would hide that, add them when the first play of a track is noticeably late. */
 #define _GNU_SOURCE
+#include "host_paths.h"
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -47,14 +48,11 @@ static int u32le(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 
 
 static const char *cache(void)
 {
-    const char *x = getenv("XDG_CACHE_HOME"), *h = getenv("HOME");
-
     if (cache_dir[0])
         return cache_dir;
-    if (x && *x)
-        snprintf(cache_dir, sizeof cache_dir, "%s/tagforce", x);
-    else
-        snprintf(cache_dir, sizeof cache_dir, "%s/.cache/tagforce", h ? h : ".");
+    /* Reserve the suffix before any directory is created. */
+    if (!host_cache_dir(cache_dir, sizeof cache_dir - 4))
+        return NULL;
     mkdir(cache_dir, 0755);
     strcat(cache_dir, "/at3");
     mkdir(cache_dir, 0755);
@@ -85,6 +83,8 @@ void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
 
     for (i = 0; i < size; i++)
         h = (h ^ buf[i]) * 0x100000001b3ULL;
+    if (!cache())
+        return NULL;
     snprintf(pcm, sizeof pcm, "%s/%016llx.pcm", cache(), h);
     if (stat(pcm, &st) != 0) {
         char *argv[] = { "ffmpeg", "-nostdin", "-loglevel", "fatal", "-y", "-i", at3, "-f", "s16le", "-ac", "2",

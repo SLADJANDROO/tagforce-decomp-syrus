@@ -20,10 +20,19 @@ jobs:
           ref: 877399b2b2cf21e67554ed9046410f268ce1d1b2
           path: build/sdl-source
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl-dev libegl-dev libgl1-mesa-dri
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl-dev libegl-dev libgl1-mesa-dri gcc-multilib
       - run: cmake -S build/sdl-source -B build/sdl -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/sdl --config Release --parallel 3
       - run: cmake --install build/sdl --config Release --prefix "${{ github.workspace }}/build/deps"
       - run: cmake -S tests/portable-audio -B build/audio -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/build/deps"
       - run: cmake --build build/audio --config Release
       - run: ctest --test-dir build/audio -C Release --output-on-failure
+      - name: Compile the 32-bit SDL host adapters without disc data
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p build/host-check
+          for unit in platform/pc/{audio,audio/sdl,window,video/sdl_window,video/dispatch,kernel,ge,io,utility,atrac,host_paths}.c; do
+            gcc -m32 -mno-sse -std=gnu89 -pthread -O2 -DHOST_SDL_VIDEO -DNON_MATCHING \
+              -Ibuild/deps/include -iquote include -c "$unit" -o "build/host-check/$(basename "$unit").o"
+          done
