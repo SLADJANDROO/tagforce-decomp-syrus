@@ -188,7 +188,25 @@ static long long deadline_of(unsigned int *timeout)
 
 extern int crt0_thread_prio;   /* user_main's priority (BOOT data) */
 
-__attribute__((constructor)) static void kernel_init(void)
+#ifdef HOST_SDL_VIDEO
+#include "video/dispatch.h"
+static void kernel_init(void);
+extern void __real_main(void);
+
+static void start_game(void)
+{
+    kernel_init();
+    __real_main();
+}
+
+int __wrap_main(void)
+{
+    return host_video_loop(start_game);
+}
+#else
+__attribute__((constructor))
+#endif
+static void kernel_init(void)
 {
     t0 = host_now_us();
     /* every allocation from the brk heap, below 0x80000000: the game keeps addresses in 31-bit fields (HeapEnt) */

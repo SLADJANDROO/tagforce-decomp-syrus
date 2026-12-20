@@ -23,5 +23,16 @@ change. Roll back by rebuilding with the default ALSA backend.
 
 The window_input test uses a hidden SDL dummy window without a GL context.
 Zero-initialize HostWindow before first use. Open, poll and close on the main
-thread. The window component is isolated from the GLX host until a main-thread
-event loop, scheduler handoff, text input and GL context ownership are verified.
+thread. Select the experimental SDL video path with the following command
+after preparing the original Linux host build prerequisites and installing
+32-bit SDL3. Omit both variables for the original GLX and ALSA selection.
+
+    TAGFORCE_VIDEO_BACKEND=sdl TAGFORCE_AUDIO_BACKEND=sdl make host-link
+
+The SDL path wraps the ELF entry point, starts the scheduler on a worker and
+executes display lists and framebuffer presentation synchronously on the
+main thread. Only the scheduler lock holder may submit a job. Game callbacks
+remain on the submitting thread. Do not wait for the scheduler from a video job.
+The dummy driver tests do not require a GPU. The Linux offscreen test needs
+desktop OpenGL 3.3, EGL and Mesa. A passing test does not qualify a game build.
+Native Windows and macOS still require host linker, OS and address-layout work.

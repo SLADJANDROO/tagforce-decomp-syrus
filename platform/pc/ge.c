@@ -18,7 +18,12 @@
    Debugging: TAGFORCE_GE_TRACE=<frame> logs every draw of that frame, TAGFORCE_GE_SKIP=<n> leaves draw n of it
    out, TAGFORCE_GE_SKIP_VT=<hex> every draw with that vertex type. */
 #define GL_GLEXT_PROTOTYPES
+#ifdef HOST_SDL_VIDEO
+#include "video/dispatch.h"
+#include <SDL3/SDL_opengl.h>
+#else
 #include <GL/glcorearb.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1309,11 +1314,10 @@ static int exec(GeList *l)
 
 static int running;
 
-static void run(void)
+/* Keep callbacks on the originating game thread after GL work completes. */
+static void execute_lists(void *unused)
 {
-    if (running)
-        return;
-    running = 1;
+    (void)unused;
     gl_setup();
     if (gl_on)
         host_gfx_bind();
@@ -1325,6 +1329,18 @@ static void run(void)
         nq--;
         memmove(queue, queue + 1, nq * sizeof *queue);
     }
+}
+
+static void run(void)
+{
+    if (running)
+        return;
+    running = 1;
+#ifdef HOST_SDL_VIDEO
+    host_video_call(execute_lists, NULL);
+#else
+    execute_lists(NULL);
+#endif
     running = 0;
     while (npend) {   /* the callbacks, after the interpreter (they may queue more lists) */
         void (*fn)(int, void *) = pend[0].fn;
@@ -1443,8 +1459,16 @@ int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
     return 0;
 }
 
-int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
+typedef struct {
+    void *top;
+    int width, format;
+} HostFrame;
+
+static void display_frame(void *data)
 {
+    HostFrame *frame = data;
+    void *top = frame->top;
+    int bufw = frame->width, fmt = frame->format;
     Fbo *f = 0;
     int i;
 
@@ -1452,7 +1476,7 @@ int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
     draw_no = 0;
     gl_setup();
     if (!gl_on)
-        return 0;
+        return;
     host_gfx_bind();
     if (top && in_edram((u32)top) && ((u32)top & 0x1FFFFF) == cpu_fb) {   /* CPU pixels -> the FBO shown */
         cpu_fb = (u32)-1;
@@ -1471,5 +1495,16 @@ int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
     dump(f);
     if (f)
         host_present();
+    return;
+}
+
+int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
+{
+    HostFrame frame = { top, bufw, fmt };
+#ifdef HOST_SDL_VIDEO
+    host_video_call(display_frame, &frame);
+#else
+    display_frame(&frame);
+#endif
     return 0;
 }

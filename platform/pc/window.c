@@ -10,6 +10,12 @@
    kernel.c), so a thread that blocks gives the context up (host_gfx_release, called by the scheduler) and the next
    GL user takes it (host_gfx_bind). */
 #include <stdio.h>
+#ifdef HOST_SDL_VIDEO
+#include <stdlib.h>
+#include <string.h>
+#define GL_GLEXT_PROTOTYPES
+#include "video/sdl_host.inc"
+#else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/XKBlib.h>
@@ -216,6 +222,8 @@ void host_pump(void)
     }
 }
 
+#endif
+
 /* TAGFORCE_PAD="poll:mask[:polls],...": hold the PSP buttons mask (hex) from that pad poll on, for polls
    (default 1); for runs without a keyboard (headless, tests). Step 6: the unit is the game's pad reads
    (sceCtrlPeek/ReadBufferPositive, host_pad_polls in kernel.c), not presented frames: pad_update runs once per main
@@ -342,6 +350,11 @@ void host_present(void)
         if (sc)
             glEnable(GL_SCISSOR_TEST);
     }
+#ifdef HOST_SDL_VIDEO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    SDL_GL_SwapWindow(view.window);
+#else
     glXSwapBuffers(dpy, win);
+#endif
     host_pump();
 }

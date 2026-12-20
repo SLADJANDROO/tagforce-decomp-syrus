@@ -1,5 +1,8 @@
 name: Portable audio and window tests
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [portability/host-services]
 permissions:
   contents: read
 jobs:
@@ -17,7 +20,7 @@ jobs:
           ref: 877399b2b2cf21e67554ed9046410f268ce1d1b2
           path: build/sdl-source
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl-dev libegl-dev libgl1-mesa-dri
       - run: cmake -S build/sdl-source -B build/sdl -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/sdl --config Release --parallel 3
       - run: cmake --install build/sdl --config Release --prefix "${{ github.workspace }}/build/deps"

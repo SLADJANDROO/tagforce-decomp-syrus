@@ -37,6 +37,15 @@ if AUDIO not in ("alsa", "sdl"):
     raise SystemExit("TAGFORCE_AUDIO_BACKEND must be alsa or sdl")
 if AUDIO == "sdl":
     LIBS[LIBS.index("-lasound")] = "-lSDL3"
+VIDEO = os.environ.get("TAGFORCE_VIDEO_BACKEND", "glx")
+if VIDEO not in ("glx", "sdl"):
+    raise SystemExit("TAGFORCE_VIDEO_BACKEND must be glx or sdl")
+if VIDEO == "sdl":
+    PCFLAGS.append("-DHOST_SDL_VIDEO")
+    LIBS.remove("-lX11")
+    LIBS.append("-Wl,--wrap=main")
+    if "-lSDL3" not in LIBS:
+        LIBS.append("-lSDL3")
 OUT = "build/host"
 
 
@@ -136,7 +145,11 @@ def main():
         open(stamp, "w").write(" ".join(CFLAGS))
     run([sys.executable, "tools/host_stubs.py", "platform/pc/stubs.c"])
     pobjs = []
-    for p in sorted(glob.glob("platform/pc/*.c")) + [f"platform/pc/audio/{AUDIO}.c"]:
+    sources = sorted(glob.glob("platform/pc/*.c"))
+    sources.append(f"platform/pc/audio/{AUDIO}.c")
+    if VIDEO == "sdl":
+        sources.extend(["platform/pc/video/sdl_window.c", "platform/pc/video/dispatch.c"])
+    for p in sources:
         o = f"{OUT}/obj/platform/{os.path.basename(p)[:-2]}.o"
         os.makedirs(os.path.dirname(o), exist_ok=True)
         run(["gcc"] + PCFLAGS + ["-c", p, "-o", o])

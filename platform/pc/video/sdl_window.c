@@ -1,4 +1,5 @@
 #include "sdl_window.h"
+#include <string.h>
 
 static unsigned int button_mask(SDL_Keycode key)
 {
@@ -28,8 +29,13 @@ bool host_window_open(HostWindow *view, int scale, bool hidden, bool graphics)
         return false;
     if (hidden)
         flags |= SDL_WINDOW_HIDDEN;
-    if (graphics)
+    if (graphics) {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
         flags |= SDL_WINDOW_OPENGL;
+    }
     *view = (HostWindow){0};
     view->window = SDL_CreateWindow("Tag Force", 480 * scale, 272 * scale, flags);
     if (!view->window) {
@@ -51,6 +57,10 @@ void host_window_poll(HostWindow *view)
     if (!view || !view->window || view->closed || !SDL_IsMainThread())
         return;
     id = SDL_GetWindowID(view->window);
+    if (view->editing && !SDL_TextInputActive(view->window) && !SDL_StartTextInput(view->window)) {
+        view->editing = false;
+        view->result = -1;
+    }
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT ||
             (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == id)) {
@@ -58,7 +68,26 @@ void host_window_poll(HostWindow *view)
             view->buttons = 0;
             break;
         }
-        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+        if (event.type == SDL_EVENT_TEXT_INPUT && event.text.windowID == id && view->editing) {
+            const unsigned char *p = (const unsigned char *)event.text.text;
+            size_t length = strlen(view->name);
+            while (p && *p && length < sizeof view->name - 1 && (int)length < view->limit) {
+                if (*p >= 32 && *p < 127)
+                    view->name[length++] = (char)*p;
+                ++p;
+            }
+            view->name[length] = 0;
+        } else if (event.type == SDL_EVENT_KEY_DOWN && event.key.windowID == id && view->editing) {
+            SDL_Keycode key = event.key.key;
+            size_t length = strlen(view->name);
+            if (key == SDLK_BACKSPACE && length)
+                view->name[length - 1] = 0;
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
+                view->result = key == SDLK_ESCAPE ? -1 : 1;
+                view->editing = false;
+                SDL_StopTextInput(view->window);
+            }
+        } else if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
             if (event.key.windowID != id || event.key.repeat)
                 continue;
             if (event.type == SDL_EVENT_KEY_DOWN)
