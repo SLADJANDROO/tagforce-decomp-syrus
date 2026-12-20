@@ -20,3 +20,8 @@ SDL has consumed input bytes. Hardware completion and audible timing require
 separate testing. No game data is used. Linux-specific WAV file operations,
 X11/GLX, pthread scheduling, ELF linking and the 32-bit ABI remain outside this
 change. Roll back by rebuilding with the default ALSA backend.
+
+The window_input test uses a hidden SDL dummy window without a GL context.
+Zero-initialize HostWindow before first use. Open, poll and close on the main
+thread. The window component is isolated from the GLX host until a main-thread
+event loop, scheduler handoff, text input and GL context ownership are verified.
