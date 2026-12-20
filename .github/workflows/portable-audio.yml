@@ -27,12 +27,16 @@ jobs:
       - run: cmake -S tests/portable-audio -B build/audio -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/build/deps"
       - run: cmake --build build/audio --config Release
       - run: ctest --test-dir build/audio -C Release --output-on-failure
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/portable-audio/test_backends.py
       - name: Compile the 32-bit SDL host adapters without disc data
         if: runner.os == 'Linux'
         shell: bash
         run: |
           mkdir -p build/host-check
           for unit in platform/pc/{audio,audio/sdl,window,video/sdl_window,video/dispatch,kernel,ge,io,utility,atrac,mpeg,media/sdl_process,host_paths}.c; do
-            gcc -m32 -mno-sse -std=gnu89 -pthread -O2 -DHOST_SDL_KERNEL -DHOST_SDL_AUDIO -DHOST_SDL_VIDEO -DHOST_SDL_MEDIA -DNON_MATCHING \
+            gcc -m32 -mno-sse -std=gnu89 -pthread -O2 -DHOST_SDL_SAVES -DHOST_SDL_KERNEL -DHOST_SDL_AUDIO -DHOST_SDL_VIDEO -DHOST_SDL_MEDIA -DNON_MATCHING \
               -Ibuild/deps/include -iquote include -c "$unit" -o "build/host-check/$(basename "$unit").o"
           done

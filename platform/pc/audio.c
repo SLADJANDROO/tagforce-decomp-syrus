@@ -34,6 +34,23 @@ static int wav_fd = -1;
 #endif
 static long long wav_frames;
 
+/* Finish only at session shutdown. Individual channels can overlap. */
+void host_audio_finish_capture(void)
+{
+#ifdef HOST_SDL_AUDIO
+    if (capture) {
+        SDL_CloseIO(capture);
+        capture = NULL;
+    }
+#else
+    if (wav_fd >= 0) {
+        close(wav_fd);
+        wav_fd = -1;
+    }
+#endif
+    wav_frames = 0;
+}
+
 static const char *device(void)
 {
     const char *d = getenv("TAGFORCE_AUDIO");
@@ -89,14 +106,11 @@ static int capture_write(const void *data, int bytes, long long offset)
     if (SDL_SeekIO(capture, offset, SDL_IO_SEEK_SET) == offset &&
         SDL_WriteIO(capture, data, bytes) == (size_t)bytes && SDL_FlushIO(capture))
         return 1;
-    SDL_CloseIO(capture);
-    capture = NULL;
 #else
     if (pwrite(wav_fd, data, bytes, offset) == bytes)
         return 1;
-    close(wav_fd);
-    wav_fd = -1;
 #endif
+    host_audio_finish_capture();
     fprintf(stderr, "audio: capture disabled after write failure\n");
     wav_frames = 0;
     return 0;

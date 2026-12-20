@@ -5,13 +5,18 @@
    gives FINISHED(4) once and NONE(0) after (BOOT/msd.c waits on 1/2/4, shuts down on 3, reads the result on 0).
    Update is a no-op. Only the savedata modes BOOT/savedata.c uses are real: AUTOLOAD(0)/LOAD(2), AUTOSAVE(1)/SAVE(3),
    DELETE(7), SIZES(8), GETSIZE(22). */
-#include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef HOST_SDL_SAVES
+#include <SDL3/SDL.h>
+#else
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#include "savedata.h"
+#endif
+#include "../../include/savedata.h"
 
 #include "host_paths.h"
 void host_make_parents(char *path);
@@ -26,33 +31,69 @@ enum { NONE, INIT, VISIBLE, QUIT, FINISHED };
 
 static int sd_status, md_status;
 
+/* Fields come from fixed-size guest buffers and may lack a terminator. */
+static int valid_component(const char *text, size_t capacity)
+{
+    size_t i;
+    for (i = 0; i < capacity && text[i]; i++)
+        if (text[i] == '/' || text[i] == '\\' || text[i] == ':')
+            return 0;
+    return !(i == 1 && text[0] == '.') && !(i == 2 && !memcmp(text, "..", 2));
+}
+
 static int sd_path(const SaveParam *p, const char *file, char *out, int n)
 {
     char dir[512];
-
     int written;
 
-    if (!host_save_dir(dir, sizeof dir))
+    if (!p->game_name[0] || !valid_component(p->game_name, sizeof p->game_name) ||
+        !valid_component(p->save_name, sizeof p->save_name) ||
+        (file && (!*file || !valid_component(file, sizeof p->file_name))) ||
+        !host_save_dir(dir, sizeof dir))
         return 0;
-    written = snprintf(out, n, "%s/PSP/SAVEDATA/%.13s%.20s/%s", dir, p->game_name, p->save_name, file ? file : "");
+    written = snprintf(out, n, "%s/PSP/SAVEDATA/%.13s%.20s/%.13s", dir, p->game_name, p->save_name, file ? file : "");
     return written >= 0 && written < n;
 }
 
 static long file_size(const char *path)
 {
+#ifdef HOST_SDL_SAVES
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || info.size > LONG_MAX)
+        return -1;
+    return (long)info.size;
+#else
     struct stat st;
 
     return stat(path, &st) == 0 ? (long)st.st_size : -1;
+#endif
 }
 
 static int sd_load(SaveParam *p)
 {
     char path[640];
+#ifdef HOST_SDL_SAVES
+    SDL_IOStream *file;
+#else
     int fd;
+#endif
     long n;
 
     if (!sd_path(p, p->file_name, path, sizeof path))
         return ERR_RW_ACCESS;
+#ifdef HOST_SDL_SAVES
+    n = file_size(path);
+    if (n < 0)
+        return ERR_LOAD_NO_DATA;
+    if (!p->data_buf || n > p->data_buf_size)
+        return ERR_RW_ACCESS;
+    file = SDL_IOFromFile(path, "rb");
+    if (!file)
+        return ERR_RW_ACCESS;
+    if (SDL_ReadIO(file, p->data_buf, n) != (size_t)n)
+        n = -1;
+    SDL_CloseIO(file);
+#else
     if ((fd = open(path, O_RDONLY)) < 0)
         return ERR_LOAD_NO_DATA;
     /* read(), not fread(): the game's newlib defines fread (BOOT/libc_stdio.c, its own FILE layout) and that
@@ -60,6 +101,7 @@ static int sd_load(SaveParam *p)
        with "the data is corrupted" (0x80110326). tools/host_link.py now refuses such calls */
     n = read(fd, p->data_buf, p->data_buf_size);
     close(fd);
+#endif
     if (n < 0)
         return ERR_RW_ACCESS;
     p->data_size = (int)n;
@@ -70,15 +112,35 @@ static int sd_load(SaveParam *p)
 static int sd_save(SaveParam *p)
 {
     char path[640];
+#ifdef HOST_SDL_SAVES
+    char parent[640], temporary[672];
+    int written;
+#else
     FILE *f;
+#endif
 
     if (!sd_path(p, p->file_name, path, sizeof path))
         return ERR_RW_ACCESS;
+#ifdef HOST_SDL_SAVES
+    if (!p->data_buf || p->data_size <= 0 || p->data_size > p->data_buf_size ||
+        !sd_path(p, NULL, parent, sizeof parent) || !SDL_CreateDirectory(parent))
+        return ERR_SAVE_ACCESS;
+    /* The scheduler serializes saves. Never truncate the active slot on failure. */
+    written = snprintf(temporary, sizeof temporary, "%s.pending", path);
+    if (written < 0 || written >= (int)sizeof temporary)
+        return ERR_SAVE_ACCESS;
+    if (!SDL_SaveFile(temporary, p->data_buf, p->data_size) ||
+        file_size(temporary) != p->data_size || !SDL_RenamePath(temporary, path)) {
+        SDL_RemovePath(temporary);
+        return ERR_SAVE_ACCESS;
+    }
+#else
     host_make_parents(path);
     if (!(f = fopen(path, "wb")))
         return ERR_SAVE_ACCESS;
     fwrite(p->data_buf, 1, p->data_size, f);
     fclose(f);
+#endif
     fprintf(stderr, "savedata: save %s (%d bytes)\n", path, p->data_size);
     return 0;
 }
@@ -91,10 +153,19 @@ static int sd_delete(SaveParam *p)
         return ERR_RW_ACCESS;
     if (file_size(path) < 0)
         return ERR_DELETE_NO_DATA;
+#ifdef HOST_SDL_SAVES
+    if (!SDL_RemovePath(path))
+        return ERR_RW_ACCESS;
+#else
     unlink(path);
+#endif
     if (!sd_path(p, 0, path, sizeof path))
         return ERR_RW_ACCESS;
+#ifdef HOST_SDL_SAVES
+    SDL_RemovePath(path);
+#else
     rmdir(path);
+#endif
     fprintf(stderr, "savedata: delete %s\n", path);
     return 0;
 }

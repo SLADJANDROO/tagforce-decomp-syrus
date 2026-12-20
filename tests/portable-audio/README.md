@@ -80,3 +80,17 @@ This command still targets the 32-bit Linux game host. The test programs
 also run on native Windows and macOS. They exercise priority handoff, explicit
 thread exit, semaphores, timeout, aligned memory, RTC override and silent WAV
 capture. They do not prove compatibility of packed game data on a 64-bit OS.
+
+## Complete SDL profile and save tests
+
+Use `TAGFORCE_HOST_BACKEND=sdl make host-link` to select all five experimental
+backends. A per-service setting takes precedence. TAGFORCE_SAVE_BACKEND selects
+posix or sdl independently. TAGFORCE_SAVE always sets the directory.
+
+The SDL save service writes to a sibling temporary file and checks its length
+before replacement. Test data uses a dedicated build directory. Round-trip tests
+cover binary bytes, overwrite, failed save, undersized read buffer, malformed
+filename and deletion. This does not migrate the entire virtual filesystem.
+
+Run `python3 tests/portable-audio/test_backends.py` from the repository root
+to verify profile selection and invalid combinations without invoking the linker.

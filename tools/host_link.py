@@ -32,35 +32,36 @@ PCFLAGS = [f for f in CFLAGS if f != "-Iinclude"] + ["-iquote", "include", "-pth
 # nothing: the game defines ~50 libc/libm names (malloc, exit, mtx_init - a matrix function -, strtod, sinf...) that
 # would otherwise interpose glibc's for every shared library too (Mesa crashed in the game's mtx_init)
 LIBS = ["-lX11", "-lGL", "-lfreetype", "-lasound", "-lpng", "-lm", "-Wl,--version-script=build/host/hide.ver"]
-AUDIO = os.environ.get("TAGFORCE_AUDIO_BACKEND", "alsa")
-if AUDIO not in ("alsa", "sdl"):
-    raise SystemExit("TAGFORCE_AUDIO_BACKEND must be alsa or sdl")
+
+def backend(service, native):
+    """Allow one SDL profile and explicit per-service overrides."""
+    key = f"TAGFORCE_{service}_BACKEND"
+    value = os.environ.get(key, "sdl" if PROFILE == "sdl" else native)
+    if value not in (native, "sdl"):
+        raise SystemExit(f"{key} must be {native} or sdl")
+    return value
+
+
+PROFILE = os.environ.get("TAGFORCE_HOST_BACKEND", "native")
+if PROFILE not in ("native", "sdl"):
+    raise SystemExit("TAGFORCE_HOST_BACKEND must be native or sdl")
+AUDIO = backend("AUDIO", "alsa")
+VIDEO = backend("VIDEO", "glx")
+MEDIA = backend("MEDIA", "posix")
+KERNEL = backend("KERNEL", "pthread")
+SAVES = backend("SAVE", "posix")
+if KERNEL == "sdl" and VIDEO != "sdl":
+    raise SystemExit("The SDL scheduler requires TAGFORCE_VIDEO_BACKEND=sdl")
+
+services = {"AUDIO": AUDIO, "VIDEO": VIDEO, "MEDIA": MEDIA, "KERNEL": KERNEL, "SAVES": SAVES}
+if "sdl" in services.values():
+    LIBS.append("-lSDL3")
+    PCFLAGS.extend(f"-DHOST_SDL_{key}" for key, value in services.items() if value == "sdl")
 if AUDIO == "sdl":
-    PCFLAGS.append("-DHOST_SDL_AUDIO")
-    LIBS[LIBS.index("-lasound")] = "-lSDL3"
-VIDEO = os.environ.get("TAGFORCE_VIDEO_BACKEND", "glx")
-if VIDEO not in ("glx", "sdl"):
-    raise SystemExit("TAGFORCE_VIDEO_BACKEND must be glx or sdl")
+    LIBS.remove("-lasound")
 if VIDEO == "sdl":
-    PCFLAGS.append("-DHOST_SDL_VIDEO")
     LIBS.remove("-lX11")
     LIBS.append("-Wl,--wrap=main")
-    if "-lSDL3" not in LIBS:
-        LIBS.append("-lSDL3")
-MEDIA = os.environ.get("TAGFORCE_MEDIA_BACKEND", "posix")
-if MEDIA not in ("posix", "sdl"):
-    raise SystemExit("TAGFORCE_MEDIA_BACKEND must be posix or sdl")
-if MEDIA == "sdl":
-    PCFLAGS.append("-DHOST_SDL_MEDIA")
-    if "-lSDL3" not in LIBS:
-        LIBS.append("-lSDL3")
-KERNEL = os.environ.get("TAGFORCE_KERNEL_BACKEND", "pthread")
-if KERNEL not in ("pthread", "sdl"):
-    raise SystemExit("TAGFORCE_KERNEL_BACKEND must be pthread or sdl")
-if KERNEL == "sdl":
-    if VIDEO != "sdl":
-        raise SystemExit("The SDL scheduler requires TAGFORCE_VIDEO_BACKEND=sdl")
-    PCFLAGS.append("-DHOST_SDL_KERNEL")
 OUT = "build/host"
 
 
@@ -151,6 +152,8 @@ def import_libs(m):
 def main():
     jobs = int(sys.argv[sys.argv.index("-j") + 1]) if "-j" in sys.argv else os.cpu_count()
     mods = sorted(os.path.basename(p)[:-4] for p in glob.glob("build/elf/*.elf"))
+    if "BOOT" not in mods:
+        raise SystemExit("Missing build/elf/BOOT.elf. Prepare the local US disc modules as described in README.md.")
     srcs = {m: sorted(glob.glob(f"src/{m}/*.c")) for m in mods}
     objs = {m: [f"{OUT}/obj/{m}/{os.path.basename(s)[:-2]}.o" for s in srcs[m]] for m in mods}
     stamp = f"{OUT}/obj/cflags"   # the compile cache goes by date: start over when the flags change

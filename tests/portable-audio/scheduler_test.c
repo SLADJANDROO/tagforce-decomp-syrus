@@ -6,6 +6,7 @@
 int crt0_thread_prio = 20;
 unsigned int frame_no;
 void host_gfx_release(void) {}
+void host_audio_finish_capture(void) {}
 unsigned int host_buttons(void) { return 0; }
 
 int host_scheduler_run(void (*entry)(void));

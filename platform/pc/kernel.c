@@ -41,6 +41,7 @@ void __libc_free(void *p);
 #define block_free SDL_aligned_free
 #endif
 void host_gfx_release(void);
+void host_audio_finish_capture(void);
 unsigned int host_buttons(void);
 
 typedef int (*Entry)(unsigned int args, void *argp);
@@ -1038,6 +1039,7 @@ __attribute__((constructor)) static void dump_init(void) { signal(SIGUSR1, dump_
 
 int sceKernelExitGame(void)
 {
+    host_audio_finish_capture();
     fprintf(stderr, "sceKernelExitGame\n");
     _Exit(0);
 }

@@ -67,6 +67,18 @@ TAGFORCE_ROOT=extracted build/host/tagforce
 You don't need the matching toolchain (`tools/setup_toolchain.sh`) just to play. After a `git pull`, run
 `make host-link` again.
 
+### Experimental SDL3 host services
+
+After the extraction step, install the 32-bit SDL3 development libraries and run
+`TAGFORCE_HOST_BACKEND=sdl make host-link` on Linux. Use a disposable save
+directory via `TAGFORCE_SAVE` for first-run testing. Rebuild with the normal
+`make host-link` command to restore the default backends.
+
+[Standalone host tests](tests/portable-audio/README.md) run without game data
+on Linux, Windows and macOS. Their binaries exercise individual components.
+The full game still uses a Linux i386 linker, guest memory layout and POSIX
+file services. Windows and macOS game executables are pending.
+
 ### Controls
 
 | PSP | Keyboard |

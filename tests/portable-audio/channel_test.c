@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+void host_audio_finish_capture(void);
 int sceAudioChReserve(int, int, int);
 int sceAudioOutputBlocking(int, int, void *);
 int sceAudioChRelease(int);
@@ -36,6 +37,8 @@ int main(int argc, char **argv)
         assert(deadline == 0 && writes == 2);
     assert(sceAudioChRelease(channel) == 0);
     assert(sceAudioChRelease(channel) < 0);
+    host_audio_finish_capture();
+    host_audio_finish_capture();
     if (path && *path) {
         unsigned char header[44];
         FILE *file = fopen(path, "rb");
