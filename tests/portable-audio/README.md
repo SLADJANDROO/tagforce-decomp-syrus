@@ -48,3 +48,18 @@ Native Windows and macOS still require host linker, OS and address-layout work.
 TAGFORCE_SAVE overrides the save root. Paths exceeding the caller's buffer
 are rejected. Path tests exercise string resolution only. Windows wide-path
 file operations and the POSIX media subprocess layer still need adapters.
+
+## Media and address widths
+
+Set TAGFORCE_MEDIA_BACKEND=sdl at build time to replace POSIX decoder process
+management and mapped media reads with SDL3. Keep posix for the existing Linux
+path. The SDL path caps a loaded file at 256 MiB and requires a complete frame
+within 10 seconds. It holds the compressed movie and decoded samples in memory.
+Measure peak memory on the 32-bit host before switching defaults.
+
+The media test runs a synthetic child with split output, EOF, a stall and a
+nonzero exit. It needs no game assets or installed FFmpeg. It does not test
+codec fidelity. The address test covers distinct native pointers with matching
+low bits and the emulated video memory mirror. A packed MPEG access unit refuses
+an address above UINT32_MAX. A guest address translator is still needed before
+enabling 64-bit game execution.

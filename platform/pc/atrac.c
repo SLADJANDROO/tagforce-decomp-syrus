@@ -8,17 +8,22 @@
    ffmpeg's stdin/stdout pipes would hide that, add them when the first play of a track is noticeably late. */
 #define _GNU_SOURCE
 #include "host_paths.h"
-#include <fcntl.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#ifdef HOST_SDL_MEDIA
+#include "media/sdl_process.h"
+#else
+#include <fcntl.h>
+#include <spawn.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 extern char **environ;
+#endif
 
 typedef struct {
     int used, total, pos, loop_start, loop_end, loops;
@@ -53,12 +58,21 @@ static const char *cache(void)
     /* Reserve the suffix before any directory is created. */
     if (!host_cache_dir(cache_dir, sizeof cache_dir - 4))
         return NULL;
+#ifdef HOST_SDL_MEDIA
+    strcat(cache_dir, "/at3");
+    if (!SDL_CreateDirectory(cache_dir)) {
+        cache_dir[0] = 0;
+        return NULL;
+    }
+#else
     mkdir(cache_dir, 0755);
     strcat(cache_dir, "/at3");
     mkdir(cache_dir, 0755);
+#endif
     return cache_dir;
 }
 
+#ifndef HOST_SDL_MEDIA
 static int run(char *const argv[])
 {
     pid_t pid;
@@ -71,14 +85,19 @@ static int run(char *const argv[])
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
+#endif
+
 /* the decoded clip (s16 stereo 44.1 kHz, mmapped), from the cache or through ffmpeg; 0 (silence) without ffmpeg.
    Also used by mpeg.c for the Atrac3+ stream of a movie. */
 void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
 {
     unsigned long long h = 0xcbf29ce484222325ULL;
     char pcm[1200], at3[1200], tmp[1200];
+#ifndef HOST_SDL_MEDIA
     struct stat st;
-    int i, fd;
+    int fd;
+#endif
+    int i;
     void *p;
 
     for (i = 0; i < size; i++)
@@ -86,7 +105,11 @@ void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
     if (!cache())
         return NULL;
     snprintf(pcm, sizeof pcm, "%s/%016llx.pcm", cache(), h);
+#ifdef HOST_SDL_MEDIA
+    if (!SDL_GetPathInfo(pcm, NULL)) {
+#else
     if (stat(pcm, &st) != 0) {
+#endif
         char *argv[] = { "ffmpeg", "-nostdin", "-loglevel", "fatal", "-y", "-i", at3, "-f", "s16le", "-ac", "2",
             "-ar", "44100", tmp, 0 };
         int r;
@@ -95,6 +118,27 @@ void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
             return 0;
         snprintf(at3, sizeof at3, "%s/%016llx.at3", cache(), h);
         snprintf(tmp, sizeof tmp, "%s/%016llx.tmp", cache(), h);
+#ifdef HOST_SDL_MEDIA
+        if (!SDL_SaveFile(at3, buf, size))
+            return NULL;
+        r = media_run((const char *const *)argv, 60000);
+        if (!getenv("TAGFORCE_TRACE_ATRAC"))
+            SDL_RemovePath(at3);
+        if (r != 0 || !SDL_RenamePath(tmp, pcm)) {
+            SDL_RemovePath(tmp);
+            fprintf(stderr, "atrac: decode or cache write failed (%d), using silence\n", r);
+            if (r == -1)
+                no_ffmpeg = 1;
+            return NULL;
+        }
+    }
+    p = media_load(pcm, len);
+    if (*len < 4 || *len % 4) {
+        SDL_free(p);
+        *len = 0;
+        return NULL;
+    }
+#else
         if ((fd = open(at3, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0)
             return 0;
         write(fd, buf, size);
@@ -119,6 +163,7 @@ void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
     if (p == MAP_FAILED)
         return 0;
     *len = st.st_size;
+#endif
     return p;
 }
 
@@ -181,7 +226,11 @@ int sceAtracReleaseAtracID(int id)
 
     if (a) {
         if (a->map)
+#ifdef HOST_SDL_MEDIA
+            SDL_free(a->map);
+#else
             munmap(a->map, a->map_len);
+#endif
         a->used = 0;
     }
     return 0;

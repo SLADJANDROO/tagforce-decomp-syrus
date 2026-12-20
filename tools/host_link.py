@@ -46,6 +46,13 @@ if VIDEO == "sdl":
     LIBS.append("-Wl,--wrap=main")
     if "-lSDL3" not in LIBS:
         LIBS.append("-lSDL3")
+MEDIA = os.environ.get("TAGFORCE_MEDIA_BACKEND", "posix")
+if MEDIA not in ("posix", "sdl"):
+    raise SystemExit("TAGFORCE_MEDIA_BACKEND must be posix or sdl")
+if MEDIA == "sdl":
+    PCFLAGS.append("-DHOST_SDL_MEDIA")
+    if "-lSDL3" not in LIBS:
+        LIBS.append("-lSDL3")
 OUT = "build/host"
 
 
@@ -149,6 +156,8 @@ def main():
     sources.append(f"platform/pc/audio/{AUDIO}.c")
     if VIDEO == "sdl":
         sources.extend(["platform/pc/video/sdl_window.c", "platform/pc/video/dispatch.c"])
+    if MEDIA == "sdl":
+        sources.append("platform/pc/media/sdl_process.c")
     for p in sources:
         o = f"{OUT}/obj/platform/{os.path.basename(p)[:-2]}.o"
         os.makedirs(os.path.dirname(o), exist_ok=True)

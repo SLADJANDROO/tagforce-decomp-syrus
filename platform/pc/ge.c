@@ -24,6 +24,7 @@
 #else
 #include <GL/glcorearb.h>
 #endif
+#include "video/edram.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,7 +48,15 @@ void *sceGeEdramGetAddr(void) { return edram; }
 unsigned int sceGeEdramGetSize(void) { return 0x200000; }
 int sceGeEdramSetAddrTranslation(int width) { return 0; }
 
-static int in_edram(u32 a) { return (a & ~0x3FFFFFu) == (u32)edram; }
+static int in_edram(const void *p)
+{
+    return host_edram_contains((uintptr_t)edram, (uintptr_t)p);
+}
+
+static u32 edram_offset(const void *p)
+{
+    return host_edram_offset((uintptr_t)edram, (uintptr_t)p);
+}
 
 /* --- state --- */
 
@@ -329,7 +338,8 @@ static Fbo *fbo_at(u32 off, int *x, int *y)
 /* --- textures --- */
 
 typedef struct {
-    u32 addr, fmt, tw, th, bufw, swz, clutkey, hash;
+    const u8 *source;
+    u32 fmt, tw, th, bufw, swz, clutkey, hash;
     unsigned int checked, used;
     GLuint id, rep;   /* rep: the texture of a mod that replaces this one (texmod.c), else 0 */
 } Tex;
@@ -458,9 +468,9 @@ static GLuint tex_get(float *xf)
     src = host_addr(a);
     xf[0] = xf[1] = 1;
     xf[2] = xf[3] = 0;
-    if (in_edram((u32)src)) {
+    if (in_edram(src)) {
         int fx, fy;
-        Fbo *f = fbo_at((u32)src & 0x1FFFFF, &fx, &fy);
+        Fbo *f = fbo_at(edram_offset(src), &fx, &fy);
         if (f) {
             xf[0] = (float)tw / f->w;
             xf[1] = (float)th / f->h;
@@ -485,7 +495,7 @@ static GLuint tex_get(float *xf)
         clutkey = hash(clut, fmt == 4 ? 64 : 1024) ^ reg[0xC5] * 31;
     for (i = 0; i < NTEX; i++) {
         Tex *e = &texs[i];
-        if (e->id && e->addr == (u32)src && e->fmt == fmt && e->tw == tw && e->th == th && e->bufw == bufw &&
+        if (e->id && e->source == src && e->fmt == fmt && e->tw == tw && e->th == th && e->bufw == bufw &&
             e->swz == swz && e->clutkey == clutkey) {
             t = e;
             break;
@@ -506,7 +516,7 @@ static GLuint tex_get(float *xf)
         t = lru;
         if (!t->id)
             glGenTextures(1, &t->id);
-        t->addr = (u32)src;
+        t->source = src;
         t->fmt = fmt;
         t->tw = tw;
         t->th = th;
@@ -1147,7 +1157,7 @@ static void transfer(u32 d)
     int w = (reg[0xEE] & 0x3FF) + 1, h = (reg[0xEE] >> 10 & 0x3FF) + 1, y, fx, fy;
     Fbo *f;
 
-    if (gl_on && in_edram((u32)src) && (f = fbo_at(((u32)src + (sy * sw + sx) * bpp) & 0x1FFFFF, &fx, &fy))) {
+    if (gl_on && in_edram(src) && (f = fbo_at((edram_offset(src) + (sy * sw + sx) * bpp) & 0x1FFFFF, &fx, &fy))) {
         if (bpp != 4) {
             log_once(8, "16-bit transfer from a frame buffer");
         } else {   /* frame buffer memory <- FBO, whole rows */
@@ -1157,7 +1167,7 @@ static void transfer(u32 d)
     }
     for (y = 0; y < h; y++)
         memmove(dst + ((dy + y) * dw + dx) * bpp, src + ((sy + y) * sw + sx) * bpp, w * bpp);
-    if (gl_on && in_edram((u32)dst) && (f = fbo_at(((u32)dst + (dy * dw + dx) * bpp) & 0x1FFFFF, &fx, &fy))) {
+    if (gl_on && in_edram(dst) && (f = fbo_at((edram_offset(dst) + (dy * dw + dx) * bpp) & 0x1FFFFF, &fx, &fy))) {
         if (bpp != 4) {
             log_once(9, "16-bit transfer to a frame buffer");
         } else {   /* FBO <- frame buffer memory, whole rows */
@@ -1454,8 +1464,8 @@ static u32 cpu_fb = (u32)-1;
 int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
 {
     memcpy(dst, src, size);
-    if (in_edram((u32)dst))
-        cpu_fb = (u32)dst & 0x1FFFFF;
+    if (in_edram(dst))
+        cpu_fb = edram_offset(dst);
     return 0;
 }
 
@@ -1478,18 +1488,18 @@ static void display_frame(void *data)
     if (!gl_on)
         return;
     host_gfx_bind();
-    if (top && in_edram((u32)top) && ((u32)top & 0x1FFFFF) == cpu_fb) {   /* CPU pixels -> the FBO shown */
+    if (top && in_edram(top) && edram_offset(top) == cpu_fb) {   /* CPU pixels -> the FBO shown */
         cpu_fb = (u32)-1;
         if (fmt != 3) {
             log_once(15, "CPU-written frame buffer not in 8888");
         } else {
-            f = fbo_get((u32)top & 0x1FFFFF, bufw);
+            f = fbo_get(edram_offset(top), bufw);
             fb_write(f, 0, 272, edram + f->fbp);
         }
     }
-    if (top && in_edram((u32)top))
+    if (top && in_edram(top))
         for (i = 0; i < nfbo; i++)
-            if (fbos[i].fbp == ((u32)top & 0x1FFFFF) && fbos[i].fbw == (u32)bufw)
+            if (fbos[i].fbp == edram_offset(top) && fbos[i].fbw == (u32)bufw)
                 f = &fbos[i];
     glBindFramebuffer(GL_READ_FRAMEBUFFER, f ? f->fbo : 0);
     dump(f);

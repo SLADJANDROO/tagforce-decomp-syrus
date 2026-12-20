@@ -14,20 +14,24 @@
    +4180 per audio AU. Without ffmpeg the two streams are empty and the movie ends at once, as with the old stubs.
    ponytail: one movie at a time (the game plays one), the file is identified through the fd, not by demuxing. */
 #define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#ifdef HOST_SDL_MEDIA
+#include "media/sdl_process.h"
+#else
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 extern char **environ;
-int dprintf(int fd, const char *fmt, ...);
+#endif
 int host_io_fd_path(int fd, char *out, int n);
 void *host_at3_decode(const unsigned char *buf, int size, size_t *len);
 
@@ -48,8 +52,13 @@ typedef struct {
 typedef struct {
     Rb *rb;
     int opened, offset, first_pts, w, h, nv, na, stream_v, stream_a;
-    pid_t pid;              /* ffmpeg (video) */
-    int pipe, veof, have_frame;
+#ifdef HOST_SDL_MEDIA
+    SDL_Process *decoder;
+#else
+    pid_t pid;
+    int pipe;
+#endif
+    int veof, have_frame;
     unsigned char *frame;   /* one w*h RGBA frame read ahead */
     const short *pcm;       /* decoded audio, stereo s16 */
     void *map;
@@ -72,6 +81,12 @@ static void open_video(Mpeg *c, const char *path)
 {
     char *argv[] = { "ffmpeg", "-nostdin", "-loglevel", "fatal", "-i", (char *)path, "-an", "-f", "rawvideo",
         "-pix_fmt", "rgba", "-fps_mode", "passthrough", "pipe:1", 0 };
+#ifdef HOST_SDL_MEDIA
+    c->decoder = media_start((const char *const *)argv);
+    c->veof = !c->decoder;
+    if (c->veof)
+        fprintf(stderr, "mpeg: cannot start video decoder\n");
+#else
     posix_spawn_file_actions_t fa;
     int p[2];
 
@@ -83,7 +98,7 @@ static void open_video(Mpeg *c, const char *path)
     posix_spawn_file_actions_addclose(&fa, p[0]);
     posix_spawn_file_actions_addclose(&fa, p[1]);
     if (posix_spawnp(&c->pid, argv[0], &fa, 0, argv, environ) != 0) {
-        dprintf(2, "mpeg: ffmpeg not found: no video\n");
+        fprintf(stderr, "mpeg: ffmpeg not found: no video\n");
         c->pid = 0;
         close(p[0]);
     } else {
@@ -93,10 +108,15 @@ static void open_video(Mpeg *c, const char *path)
     }
     posix_spawn_file_actions_destroy(&fa);
     close(p[1]);
+#endif
 }
 
 static void close_video(Mpeg *c)
 {
+#ifdef HOST_SDL_MEDIA
+    media_stop(c->decoder);
+    c->decoder = NULL;
+#else
     if (c->pid) {
         kill(c->pid, SIGKILL);
         waitpid(c->pid, 0, 0);
@@ -105,18 +125,32 @@ static void close_video(Mpeg *c)
     if (c->pipe > 0)
         close(c->pipe);
     c->pipe = 0;
+#endif
     c->veof = 1;
 }
 
 /* the next frame into c->frame; 0 at the end of the stream */
 static int read_frame(Mpeg *c)
 {
-    int size = c->w * c->h * 4, got = 0, n;
+    int size = c->w * c->h * 4;
+#ifndef HOST_SDL_MEDIA
+    int got = 0, n;
+#endif
 
     if (c->veof)
         return 0;
     if (!c->frame)
         c->frame = malloc(size);
+    if (!c->frame) {
+        close_video(c);
+        return 0;
+    }
+#ifdef HOST_SDL_MEDIA
+    if (!media_read_exact(c->decoder, c->frame, size, 10000)) {
+        close_video(c);
+        return 0;
+    }
+#else
     while (got < size) {
         n = read(c->pipe, c->frame + got, size - got);
         if (n < 0 && errno == EINTR)
@@ -129,6 +163,7 @@ static int read_frame(Mpeg *c)
         c->veof = 1;
         return 0;
     }
+#endif
     return 1;
 }
 
@@ -140,9 +175,14 @@ static void open_audio(Mpeg *c, const char *path)
     static const unsigned char fmt[52] = { 0xfe, 0xff, 2, 0, 0x44, 0xac, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x22, 0,
         0, 8, 3, 0, 0, 0, 0xbf, 0xaa, 0x23, 0xe9, 0x58, 0xcb, 0x71, 0x44, 0xa1, 0x19, 0xff, 0xfa, 0x01, 0xe4,
         0xce, 0x62, 1, 0, 0x28, 0x2e, 0, 0, 0, 0, 0, 0, 0, 0 };
-    struct stat st;
     unsigned char *d, *es, *out, *p;
     size_t size, n_es = 0, pos, o, n_out, frames = 0, fs, ba = 0, rate;
+#ifdef HOST_SDL_MEDIA
+    d = media_load(path, &size);
+    if (!d)
+        return;
+#else
+    struct stat st;
     int fd;
 
     if ((fd = open(path, O_RDONLY)) < 0)
@@ -153,11 +193,14 @@ static void open_audio(Mpeg *c, const char *path)
     }
     close(fd);
     size = st.st_size;
+#endif
     es = malloc(size);
     /* MPEG-PS pack walk: BA pack header (14 + stuffing), everything else a PES with a 16-bit length */
-    for (pos = c->offset; pos + 6 <= size && d[pos] == 0 && d[pos + 1] == 0 && d[pos + 2] == 1;) {
+    for (pos = c->offset; es && pos <= size && size - pos >= 6 && d[pos] == 0 && d[pos + 1] == 0 && d[pos + 2] == 1;) {
         size_t len = d[pos + 4] << 8 | d[pos + 5];
         if (d[pos + 3] == 0xBA) {
+            if (size - pos < 14)
+                break;
             pos += 14 + (d[pos + 13] & 7);
             continue;
         }
@@ -172,9 +215,19 @@ static void open_audio(Mpeg *c, const char *path)
         }
         pos += 6 + len;
     }
+#ifdef HOST_SDL_MEDIA
+    SDL_free(d);
+#else
     munmap(d, size);
+#endif
+    if (!es)
+        return;
     /* frames: 0F D0 ss ss 00 00 00 00, size = (ss & 0x3FF) * 8 + 16 with the header; the decoder wants them bare */
     out = malloc(n_es + 128);
+    if (!out) {
+        free(es);
+        return;
+    }
     p = out + HDR;
     n_out = 0;
     for (o = 0; o + 8 <= n_es && es[o] == 0x0F && es[o + 1] == 0xD0; o += fs) {
@@ -223,7 +276,11 @@ static void open_audio(Mpeg *c, const char *path)
 static void close_audio(Mpeg *c)
 {
     if (c->map)
+#ifdef HOST_SDL_MEDIA
+        SDL_free(c->map);
+#else
         munmap(c->map, c->map_len);
+#endif
     c->map = 0;
     c->pcm = 0;
     c->total_a = c->pos_a = 0;
@@ -236,14 +293,14 @@ static void prepare(Mpeg *c)
 
     c->opened = 1;
     if (fd < 0 || host_io_fd_path(fd, path, sizeof path) < 0) {
-        dprintf(2, "mpeg: no file behind the ring buffer\n");
+        fprintf(stderr, "mpeg: no file behind the ring buffer\n");
         return;
     }
     if (getenv("TAGFORCE_PMF"))   /* test knob: play this host file instead (any PMF through the game's player) */
         snprintf(path, sizeof path, "%s", getenv("TAGFORCE_PMF"));
     open_video(c, path);
     open_audio(c, path);
-    dprintf(2, "mpeg: %s %dx%d, audio %d frames\n", path, c->w, c->h, c->total_a / AUDIO_FRAMES);
+    fprintf(stderr, "mpeg: %s %dx%d, audio %d frames\n", path, c->w, c->h, c->total_a / AUDIO_FRAMES);
 }
 
 /* a GetAu drains the ring to one packet so the reader goes on; empty once both streams ended (the end test) */
@@ -377,8 +434,11 @@ int sceMpegInitAu(void *mpeg, void *es, void *au)
 {
     unsigned int *a = au;
 
+    /* The packed AU keeps a 32-bit address. Refuse an unrepresentable host pointer. */
+    if (!au || (uintptr_t)es > UINT32_MAX)
+        return ERR_INVALID;
     a[0] = a[1] = a[2] = a[3] = 0xFFFFFFFF;
-    a[4] = (unsigned int)es;
+    a[4] = (unsigned int)(uintptr_t)es;
     a[5] = es == es_buf ? 2048 : 2112;
     return 0;
 }
