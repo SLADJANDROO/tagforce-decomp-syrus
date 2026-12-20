@@ -32,6 +32,11 @@ PCFLAGS = [f for f in CFLAGS if f != "-Iinclude"] + ["-iquote", "include", "-pth
 # nothing: the game defines ~50 libc/libm names (malloc, exit, mtx_init - a matrix function -, strtod, sinf...) that
 # would otherwise interpose glibc's for every shared library too (Mesa crashed in the game's mtx_init)
 LIBS = ["-lX11", "-lGL", "-lfreetype", "-lasound", "-lpng", "-lm", "-Wl,--version-script=build/host/hide.ver"]
+AUDIO = os.environ.get("TAGFORCE_AUDIO_BACKEND", "alsa")
+if AUDIO not in ("alsa", "sdl"):
+    raise SystemExit("TAGFORCE_AUDIO_BACKEND must be alsa or sdl")
+if AUDIO == "sdl":
+    LIBS[LIBS.index("-lasound")] = "-lSDL3"
 OUT = "build/host"
 
 
@@ -131,7 +136,7 @@ def main():
         open(stamp, "w").write(" ".join(CFLAGS))
     run([sys.executable, "tools/host_stubs.py", "platform/pc/stubs.c"])
     pobjs = []
-    for p in sorted(glob.glob("platform/pc/*.c")):
+    for p in sorted(glob.glob("platform/pc/*.c")) + [f"platform/pc/audio/{AUDIO}.c"]:
         o = f"{OUT}/obj/platform/{os.path.basename(p)[:-2]}.o"
         os.makedirs(os.path.dirname(o), exist_ok=True)
         run(["gcc"] + PCFLAGS + ["-c", p, "-o", o])

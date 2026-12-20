@@ -1,0 +1,26 @@
+name: Portable audio
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  audio:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: 877399b2b2cf21e67554ed9046410f268ce1d1b2
+          path: build/sdl-source
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cmake -S build/sdl-source -B build/sdl -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/sdl --config Release --parallel 3
+      - run: cmake --install build/sdl --config Release --prefix "${{ github.workspace }}/build/deps"
+      - run: cmake -S tests/portable-audio -B build/audio -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/build/deps"
+      - run: cmake --build build/audio --config Release
+      - run: ctest --test-dir build/audio -C Release --output-on-failure

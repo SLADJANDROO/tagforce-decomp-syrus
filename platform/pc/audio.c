@@ -1,13 +1,7 @@
-/* sceAudio on ALSA (port step 6, docs/port_survey.md). Each reserved channel is its own 44.1 kHz s16 stereo PCM
-   stream on the ALSA default device (PipeWire or dmix mixes the streams, as the PSP hardware mixes its 8 channels);
-   a blocking output writes the block to the device off the CPU (host_cpu_leave/enter, kernel.c), so the device
-   clock paces the sound thread. Without a device (TAGFORCE_HEADLESS=1, TAGFORCE_AUDIO=0, or the open failing) the
-   host clock paces it as before. TAGFORCE_AUDIO=<name> picks the ALSA device (also when headless).
-   TAGFORCE_WAV=path dumps the mix of every channel (summed at each channel's own cursor, saturated) as a WAV.
-   ponytail: in practice the game writes one channel (wave_hw_ch[2], the snd thread; SceWaveMain only when a wave
-   channel plays, which the game never does), so the per-channel streams are PipeWire's problem, not a mixer here. */
+/* Channel mixing, optional WAV capture and scheduler pacing.
+   The selected device backend owns playback and backpressure. */
 #define _GNU_SOURCE
-#include <alsa/asoundlib.h>
+#include "audio/device.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +15,7 @@ void host_cpu_enter(void);
 
 typedef struct {
     int used, len, mono, vol_l, vol_r;
-    snd_pcm_t *pcm;
+    HostAudioDevice *pcm;
     int pcm_tried;
     long long next;        /* clock pacing: when the last block ends */
     long long cursor;      /* frames written so far (WAV mix position) */
@@ -45,20 +39,12 @@ static const char *device(void)
 static void open_pcm(Ch *c)
 {
     const char *d = device();
-    int r;
 
     c->pcm_tried = 1;
-    if (!d)
-        return;
-    if ((r = snd_pcm_open(&c->pcm, d, SND_PCM_STREAM_PLAYBACK, 0)) < 0 ||
-        (r = snd_pcm_set_params(c->pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, 44100, 1, 120000)) < 0) {
-        fprintf(stderr, "audio: %s: %s (no device, clock pacing)\n", d, snd_strerror(r));
-        if (c->pcm)
-            snd_pcm_close(c->pcm);
-        c->pcm = 0;
-        return;
-    }
-    fprintf(stderr, "audio: channel %d on %s\n", (int)(c - ch), d);
+    if (d)
+        c->pcm = host_audio_open(d);
+    if (d && !c->pcm)
+        fprintf(stderr, "audio: device unavailable, using clock pacing\n");
 }
 
 static void wav_open(void)
@@ -129,7 +115,7 @@ int sceAudioChRelease(int i)
     if (!c)
         return (int)0x80260001;
     if (c->pcm)
-        snd_pcm_close(c->pcm);
+        host_audio_close(c->pcm);
     c->used = 0;
     return 0;
 }
@@ -177,8 +163,11 @@ static int output(int i, int l, int r, const short *buf)
         return (int)0x80260001;
     n = c->len;
     if (!buf) {   /* "wait for the channel to drain" */
-        if (c->pcm)
-            snd_pcm_drain(c->pcm);
+        if (c->pcm && !host_audio_drain(c->pcm)) {
+            fprintf(stderr, "audio: drain failed, using clock pacing\n");
+            host_audio_close(c->pcm);
+            c->pcm = NULL;
+        }
         return 0;
     }
     for (k = 0; k < n; k++) {
@@ -192,21 +181,17 @@ static int output(int i, int l, int r, const short *buf)
     if (!c->pcm_tried)
         open_pcm(c);
     if (c->pcm) {
+        int ok;
         host_cpu_leave();
-        for (k = 0; k < n;) {
-            snd_pcm_sframes_t w = snd_pcm_writei(c->pcm, c->buf + k * 2, n - k);
-
-            if (w < 0) {
-                if (snd_pcm_recover(c->pcm, w, 1) < 0) {
-                    fprintf(stderr, "audio: write: %s\n", snd_strerror(w));
-                    break;
-                }
-                continue;
-            }
-            k += w;
-        }
+        ok = host_audio_write(c->pcm, c->buf, n);
         host_cpu_enter();
-    } else {
+        if (ok)
+            return n;
+        fprintf(stderr, "audio: write failed, using clock pacing\n");
+        host_audio_close(c->pcm);
+        c->pcm = NULL;
+    }
+    {
         long long now = host_now_us();
 
         if (c->next < now)
