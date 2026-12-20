@@ -94,3 +94,13 @@ filename and deletion. This does not migrate the entire virtual filesystem.
 
 Run `python3 tests/portable-audio/test_backends.py` from the repository root
 to verify profile selection and invalid combinations without invoking the linker.
+
+## Host ABI audit
+
+From the repository root, run
+`python3 tools/audit_host_width.py > build/host-width.csv` with a Linux x64
+GCC toolchain after creating the build directory. The report lists failed
+translation units and pointer conversion warnings. Repeated diagnostics in
+shared headers must be grouped by source location before estimating work.
+Do not disable layout checks to obtain a successful build. The host_varargs
+test uses the actual BOOT formatter with renamed symbols on GCC and Clang.

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tests/portable-audio/test_backends.py
+      - if: runner.os == 'Linux'
+        run: python tests/portable-audio/test_width_audit.py
       - name: Compile the 32-bit SDL host adapters without disc data
         if: runner.os == 'Linux'
         shell: bash

@@ -217,8 +217,13 @@ int wsprintf(unsigned short *out, const unsigned short *format, ...)
             case 'f':
                 {
                     float f;
+#ifdef __MWERKS__
                     ap += (((unsigned int)ap & 7) ? 4 : 0) + 8;
                     f = (float)*(double *)(ap - 8);
+#else
+                    /* The host ABI may pass floating-point arguments in registers. */
+                    f = (float)va_arg(ap, double);
+#endif
                     kind = 1;
                     if (f < 0.0f)
                         kind |= 2;
@@ -226,7 +231,11 @@ int wsprintf(unsigned short *out, const unsigned short *format, ...)
                 }
                 break;
             case 'c':
+#ifdef __MWERKS__
                 out[n++] = *(unsigned short *)((ap += 4) - 4);
+#else
+                out[n++] = (unsigned short)va_arg(ap, int);
+#endif
                 break;
             case 's':
                 s = va_arg(ap, unsigned short *);
@@ -281,6 +290,7 @@ int wsprintf(unsigned short *out, const unsigned short *format, ...)
         }
         fmt++;
     }
+    va_end(ap);
     out[n] = 0;
     return n;
 }
