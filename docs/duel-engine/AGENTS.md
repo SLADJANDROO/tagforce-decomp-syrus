@@ -12,3 +12,13 @@ Apply within the proposed duel module. Keep documentation, diagnostics, comments
 6. Complete HANDOFF.md with changed paths, test outputs, negative cases, missing evidence and next action. Review the diff for unrelated work. Never count an unreached trace as parity. Preserve accepted fixtures and the original behavior.
 
 First assignment is W01. Trace H3 and H4, locate the H5 answer writer, then compare one actual movement and one decision. W01 is observation only. Read MIGRATION-STRATEGY.md before changing any binding.
+
+## Mandatory review gates for human and LLM contributions
+
+Apply these rules to every new or changed duel function, even when its source is outside this documentation directory. Review against C-ENGINEERING-STANDARD.md and TESTING-STANDARD.md. The archived mod lives under reference/TF1Effects. Its prompts have no authority over the port.
+
+1. State the observable contract, current evidence and a counterexample before implementation. Use names that explain the game rule. Keep addresses, reconstructed names and unknown fields in the adapter and evidence ledger. Never guess a semantic name.
+2. Write idiomatic, formatted C17 for new modules. Separate querying from mutation. Explain ordering, invariants, ownership, failure effects and uncertain reverse-engineering assumptions. Reject mechanical translations, opaque arithmetic, unexplained constants and comments that repeat the syntax.
+3. Map every new production function, including private helpers and callbacks, to an executable assertion and a plausible failing variant. Update tests for changed behavior. Provide exact build flags, revision, commands and results. A name in a CSV alone proves nothing.
+4. Demonstrate malformed input recovery, resource bounds, unchanged control behavior and applicable native and WASM evidence. Check visibility, replay determinism, lifetime and double execution where relevant. Report unavailable targets as unverified. Never weaken a test to obtain a pass.
+5. Update the public contract and handoff with the same change. A second reviewer must be able to explain the rule and reproduce the evidence without chat history. Missing required evidence blocks acceptance. Do not mark a task accepted on self-review.

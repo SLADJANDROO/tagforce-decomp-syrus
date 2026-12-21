@@ -1,0 +1,11 @@
+# Magia: non chiede livello, attributo, tipo, atk o def.
+# L'eventuale costo/effetto va in effect.prx.
+schema_version = 2
+id = 4665
+name = "Example Spell"
+description = "Spell effect implemented in native code."
+password = "22222226"
+
+[properties]
+kind = "spell"
+icon = "normal"

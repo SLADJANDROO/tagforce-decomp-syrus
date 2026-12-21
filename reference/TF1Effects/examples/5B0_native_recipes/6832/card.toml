@@ -1,0 +1,24 @@
+# EXPERIMENTAL native-Ritual sample: copy to cards/6832 only for testing.
+# Requires your own cardh.gim, cardm.gim and thumbnail.gim before deployment.
+# 6617 is a native Ritual Spell shared by two original Ritual Monsters.
+schema_version = 2
+id = 6832
+name = "Test Ritual 6832"
+description = "Experimental Ritual monster linked to original Ritual Spell 6617."
+password = "28316832"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "ritual"
+attribute = "dark"
+type = "dragon"
+level = 8
+icon = "normal"
+rarity = 0
+atk = 2500
+def = 2100
+
+[[ritual.recipes]]
+spell = 6617
+required_level = 8

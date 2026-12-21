@@ -1,0 +1,18 @@
+schema_version = 2
+id = 6833
+name = "Test HERO 6833"
+description = "A test custom Elemental HERO searchable by E - Emergency Call."
+password = "28316833"
+restriction = "unlimited"
+tags = []
+archetypes = ["elemental_hero"]
+
+[properties]
+kind = "normal"
+attribute = "dark"
+type = "dragon"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1800
+def = 1200

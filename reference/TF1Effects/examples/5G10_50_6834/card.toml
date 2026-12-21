@@ -1,0 +1,18 @@
+# TEMPORARY experimental card. Pick another free ID if 6834 is already in use.
+schema_version = 2
+id = 6834
+name = "Multi-Event Trigger Probe 6834"
+description = "On Normal or Special Summon: gain 1000 Life Points. Experimental."
+password = "28316834"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "effect"
+attribute = "light"
+type = "warrior"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1500
+def = 1200

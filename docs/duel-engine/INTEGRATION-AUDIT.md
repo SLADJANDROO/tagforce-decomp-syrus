@@ -2,7 +2,7 @@
 
 ## Baselines and confidence
 
-US paths below are relative to [1a3c270](https://github.com/SyrusKyury/tagforce-decomp/tree/1a3c270e60c0268a7ae7d4e3fd0f3f3a49f5311f). EU paths refer to the 21 December 2026 TF1Effects source snapshot. It is an optional research reference. A contributor without it can work from the US source, public contracts and synthetic fixtures. Do not publish private materials or extract original assets into this repository.
+US paths below are relative to [1a3c270](https://github.com/SyrusKyury/tagforce-decomp/tree/1a3c270e60c0268a7ae7d4e3fd0f3f3a49f5311f). EU paths refer to the 21 December 2026 TF1Effects source snapshot. The curated snapshot is in `reference/TF1Effects` at the repository root. Read its README for exclusions. A contributor without it can work from the US source, public contracts and synthetic fixtures. Do not publish private materials or extract original assets into this repository.
 
 The snapshot's docs/CODEX_HANDOFF/NATIVE_EVENT_COVERAGE.csv recount gives 622 producer sites. 100 complete, 470 partial, 10 unknown and 42 excluded. Zero confirmed missing sites does not establish full coverage. Its NATIVE_EVENT_CENSUS.md lists 124 Lua symbols, all partially reconciled. A producer, a subscription and a playable effect measure different things. Do not translate percentages or addresses across editions.
 

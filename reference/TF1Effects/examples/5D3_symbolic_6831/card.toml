@@ -1,0 +1,18 @@
+schema_version = 2
+id = 6831
+name = "Bastian Swa"
+description = "A \"legendary\" dragon.\nA second line with a backslash: \\."
+password = "33333333"
+restriction = "unlimited"
+archetypes = ["elemental_hero", "shadow_dragon"]
+tags = ["fusion_material"]
+
+[properties]
+kind = "normal"
+attribute = "fire"
+type = "dragon"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1000
+def = 1200

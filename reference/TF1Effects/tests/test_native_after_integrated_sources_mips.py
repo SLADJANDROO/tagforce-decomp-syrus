@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+from native_after_move_cases import integrated_sources, mode_four_result
+if __name__ == '__main__':
+ count=integrated_sources(verify_result=True)
+ print(f'PASS 5G10.179:{count} original integrated_sources cases;controlled external leaves,host-only')
+ print(f'PASS 5G10.470:{count} native Special actions preserve physical identity through publication')
+ count=integrated_sources(verify_result=True, keys=(0,1))
+ print(f'PASS 5G10.471:{count} native results with physical keys 0 and 1')
+ count=mode_four_result()
+ print(f'PASS 5G10.475:{count} original mode-4 transfers and published identities')
+ count=mode_four_result(attempt_window=True)
+ print(f'PASS 5G10.476:{count} mode-4 attempt-window result continuations')
+ count=mode_four_result(attempt_window=True, remove_subject=True)
+ print(f'PASS 5G10.477:{count} empty destinations suppress a Special result after the attempt')
+ count=mode_four_result(attempt_window=True, replace_subject=True)
+ print(f'PASS 5G10.478:{count} replacement subjects differ from the mode-4 action')
+ count=mode_four_result(attempt_window=True, chain_depth=2)
+ print(f'PASS 5G10.479:{count} mode-4 results bypass the attempt at chain depth two')
+ count=mode_four_result(attempt_window=True, chain_depth=1)
+ print(f'PASS 5G10.479:{count} mode-4 results retain the attempt at chain depth one')
+ count=mode_four_result(attempt_window=True, replace_before_attempt=True)
+ print(f'PASS 5G10.482:{count} native attempts retain the live replacement key')

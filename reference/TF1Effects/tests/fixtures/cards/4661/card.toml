@@ -1,0 +1,19 @@
+# Metadata reali della demo 4661 (come src/new_cards/card_4661.c della 4V).
+# Schema v0 PROPOSTO: non leggibile dalla 4V senza un nuovo parser/registry.
+schema_version = 2
+id = 4661
+name = "Custom Dragon"
+description = "A dragon added through TF1Effects (example)."
+password = "22222222"
+restriction = "unlimited"
+tags = ["fusion_material"]
+
+[properties]
+kind = "normal"
+attribute = "dark"
+type = "dragon"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1800
+def = 1200

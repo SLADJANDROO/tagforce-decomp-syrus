@@ -1,0 +1,11 @@
+# Opt-in variant of the project's existing metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Release Demo"
+description = "Target 1 monster you control; Tribute it, then gain 100 LP."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"

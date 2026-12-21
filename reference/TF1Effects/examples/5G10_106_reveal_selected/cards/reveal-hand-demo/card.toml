@@ -1,0 +1,11 @@
+# Optional variant of the existing reserved metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Reveal Hand Demo"
+description = "Reveal 1 card from your hand."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"

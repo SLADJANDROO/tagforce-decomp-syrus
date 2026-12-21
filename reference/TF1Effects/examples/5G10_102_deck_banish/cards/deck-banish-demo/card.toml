@@ -1,0 +1,11 @@
+# Optional variant of the already reserved metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Deck Banish Demo"
+description = "Banish 1 card from your Deck face-down, then shuffle your Deck."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"

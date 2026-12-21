@@ -1,0 +1,23 @@
+# EXPERIMENTAL native-Fusion sample: copy to cards/6831 only for testing.
+# Requires your own cardh.gim, cardm.gim and thumbnail.gim before deployment.
+# Material IDs copied from the first vanilla Fusion recipe (4021).
+schema_version = 2
+id = 6831
+name = "Test Fusion 6831"
+description = "Experimental Fusion monster, using two vanilla material IDs."
+password = "28316831"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "fusion"
+attribute = "dark"
+type = "dragon"
+level = 6
+icon = "normal"
+rarity = 0
+atk = 2200
+def = 1600
+
+[[fusion.recipes]]
+materials = [4148, 4299]

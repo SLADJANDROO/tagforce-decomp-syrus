@@ -1,0 +1,11 @@
+# Optional variant of the existing reserved metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Deck Summon Shuffle Demo"
+description = "Request a Special Summon of 1 monster from your Deck, then shuffle your Deck."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"
