@@ -9,7 +9,7 @@ if (typeof document !== 'undefined') {
     var ctx, rings = [], i32, s16, RF = 8192;
     Module.webAudioStats = { calls: 0, frames: 0, peak: 0 };
     function mix(e) {
-      var L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length, k, j, p, rd, wr, m, at, c, sp = Module.webAudioSpeed || 1;
+      var L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length, k, j, p, rd, wr, m, at, c, sp = Math.min(Module.webAudioSpeed || 1, 2);   /* the game cannot produce more than ~2x in real time: see docs/wasm.md */
       L.fill(0); R.fill(0); Module.webAudioStats.calls++;
       for (j = rings.length - 1; j >= 0; j--) {
         p = rings[j];

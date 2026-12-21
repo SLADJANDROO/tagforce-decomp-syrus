@@ -37,6 +37,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+long long host_now_us(void);
+int host_speed(void);
 
 typedef unsigned int u32;
 typedef unsigned short u16;
@@ -1372,6 +1374,8 @@ static void run(void)
     }
 }
 
+long long ge_run_us, ge_present_us;   /* profiling (web_host.c) */
+
 static int enqueue(const void *list, void *stall, int cbid, int head)
 {
     int i;
@@ -1394,7 +1398,11 @@ static int enqueue(const void *list, void *stall, int cbid, int head)
         queue[nq] = i;
     }
     nq++;
-    run();
+    {
+        long long t0 = host_now_us();
+        run();
+        ge_run_us += host_now_us() - t0;
+    }
     return i;
 }
 
@@ -1513,18 +1521,27 @@ static void display_frame(void *data)
                 f = &fbos[i];
     glBindFramebuffer(GL_READ_FRAMEBUFFER, f ? f->fbo : 0);
     dump(f);
-    if (f)
-        host_present();
+    if (f) {
+        /* fast-forward: the browser shows at most one frame per display refresh and blocks the game on it, which
+           capped any speed at ~2x; show every speed-th frame (the drawing above still happens for all of them) */
+        static unsigned skipped;
+        int sp = host_speed();
+
+        if (sp <= 1 || ++skipped % sp == 0)
+            host_present();
+    }
     return;
 }
 
 int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
 {
     HostFrame frame = { top, bufw, fmt };
+    long long t0 = host_now_us();
 #ifdef HOST_SDL_VIDEO
     host_video_call(display_frame, &frame);
 #else
     display_frame(&frame);
 #endif
+    ge_present_us += host_now_us() - t0;
     return 0;
 }

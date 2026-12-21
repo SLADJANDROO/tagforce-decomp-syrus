@@ -891,6 +891,8 @@ void host_set_speed(int speed)
     vb_speed = speed;
 }
 
+int host_speed(void) { return vb_speed; }
+
 int sceDisplayGetVcount(void) { return (int)vb_count(host_now_us()); }
 
 int sceDisplayWaitVblankStart(void)

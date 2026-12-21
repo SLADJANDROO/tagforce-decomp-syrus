@@ -265,6 +265,12 @@ void host_set_text_instant(int on);
 EMSCRIPTEN_KEEPALIVE void web_set_text_instant(int on) { host_set_text_instant(on); }
 void host_set_speed(int speed);
 EMSCRIPTEN_KEEPALIVE void web_set_speed(int speed) { host_set_speed(speed); }
+extern unsigned int frame_no, host_pad_polls;   /* ge.c, kernel.c */
+EMSCRIPTEN_KEEPALIVE unsigned int web_frames(void) { return frame_no; }
+extern long long ge_run_us, ge_present_us;
+EMSCRIPTEN_KEEPALIVE int web_ge_ms(void) { return (int)(ge_run_us / 1000); }
+EMSCRIPTEN_KEEPALIVE int web_present_ms(void) { return (int)(ge_present_us / 1000); }
+EMSCRIPTEN_KEEPALIVE unsigned int web_pad_polls(void) { return host_pad_polls; }
 EMSCRIPTEN_KEEPALIVE void web_set_pad(unsigned int mask) { pad = mask; }
 void host_pump(void) {}
 

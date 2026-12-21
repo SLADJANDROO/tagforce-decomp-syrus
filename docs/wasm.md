@@ -129,3 +129,16 @@ escalonador cooperativo, que a 2x disputa tempo com o loop principal (código em
 `WASM_OPT=-O1 python3 tools/wasm_link.py` recompila o código do jogo com outra flag (padrão `-O0`). Com `-O1` o link
 falha (`undefined symbol: duel_088A8B94` em `libduel_eng/effects_088AF390.o`): o clang elimina/inlina símbolos
 `static` que os módulos referenciam pelo nome. Enquanto isso não for tratado, o padrão continua `-O0`.
+
+### Velocidade 4x/8x (medido)
+
+- **Vídeo:** o navegador mostra no máximo um quadro por atualização da tela e bloqueia o jogo nisso, o que limitava
+  qualquer velocidade a ~2x numa tela de 144 Hz. `ge.c` agora só chama `host_present` a cada `host_speed()` quadros
+  (o desenho continua em todos). Medido num Chromium com GL por software (pior caso): `polls/s` do pad 24 → 40/48/59
+  a 2x/4x/8x.
+- **Áudio:** a música só chega inteira até 2x (44,1 kHz por anel); a 4x entrega ~100% (música) / 56% (efeitos) e a 8x
+  ~48%/33%, o que soava como "a scatti". A causa provável é o escalonador cooperativo (`kernel.c`): a thread principal
+  quase não bloqueia em velocidades altas e a thread de áudio tem pouco tempo. Por isso o mixer limita o consumo a 2x
+  (`Math.min(speed, 2)` em `pre.js`): suave, mas fora de sincronia acima de 2x.
+- Medições: `web_frames`, `web_pad_polls`, `web_ge_ms`, `web_present_ms` (exportadas) dão quadros apresentados, leituras
+  do pad e tempo em `sceDisplaySetFrameBuf`.
