@@ -14,7 +14,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -113,23 +112,6 @@ def derive(rows, subs, issues, pulls, now):
             "total": len(units), "items": items, "claims": claims, "pulls": prs}
 
 
-def activity(pulls, now, days=371):
-    """Per-day activity for the last `days` days: commits on the current branch plus merged pull requests."""
-    since = (now - dt.timedelta(days=days)).date().isoformat()
-    per = {}
-    try:
-        out = subprocess.run(["git", "log", "--since", since, "--format=%cs"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        for d in out.split():
-            per[d] = per.get(d, 0) + 1
-    except Exception:
-        pass
-    for p in pulls:
-        if p.get("merged_at"):
-            d = p["merged_at"][:10]
-            per[d] = per.get(d, 0) + 1
-    return dict(sorted(per.items()))
-
-
 def build(a):
     now = dt.datetime.now(dt.timezone.utc)
     rows, subs = taskgraph.load()
@@ -141,7 +123,6 @@ def build(a):
         note = f"GitHub data unavailable: {e}"
     data = derive(rows, subs, issues, pulls, now)
     data["repo"] = a.repo
-    data["activity"] = activity(pulls, now)
     if note:
         data["note"] = note
     out = Path(a.out)
