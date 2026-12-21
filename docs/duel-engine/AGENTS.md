@@ -1,6 +1,8 @@
 # Duel module contributor instructions
 
-Apply within the proposed duel module. Keep documentation, diagnostics, comments and identifiers in English. Read TF1-Duel-Engine-Specification.md sections 9–12, C-ENGINEERING-STANDARD.md and LOGGING-AND-HOST.md first. For integration work read DUEL-HOST-INTERFACE.md, DUEL-STATE-MODEL.md and DUEL-C-API.md.
+Read PRODUCT.md and CONTRIBUTING.md first. Use INTEGRATION-AUDIT.md and CONTRACTS.md to match a claim to existing code. Never require prior chat history.
+
+Apply within the proposed duel module. Keep documentation, diagnostics, comments and identifiers in English. Then read TF1-Duel-Engine-Specification.md sections 9–12, C-ENGINEERING-STANDARD.md and LOGGING-AND-HOST.md. For integration work read DUEL-HOST-INTERFACE.md, DUEL-STATE-MODEL.md and DUEL-C-API.md.
 
 1. Select an unclaimed work item with completed dependencies. Record owner, revision, intended files and tests in the designated shared ledger. The bundled CSV is an initial plan. Without a shared ledger report a local draft and avoid concurrent edits to shared contracts.
 2. Distinguish observed US behavior, synthetic requirements and hypotheses. Cite revision, symbol, reached path and fixture. Do not import EU offsets or modern rules. Record unresolved reads and unvisited branches.

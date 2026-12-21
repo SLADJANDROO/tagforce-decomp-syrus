@@ -1,8 +1,12 @@
-# TF1 duel engine · Engineering design 1.0.0
+# TF1 duel engine · Engineering design 1.1.0
 
 21 December 2026 · Proposed design for the US edition at [1a3c270](https://github.com/SyrusKyury/tagforce-decomp/tree/1a3c270e60c0268a7ae7d4e3fd0f3f3a49f5311f). This package describes future work. It changes no game behavior.
 
-The editor should show every card. A user can change an illustration without maintaining a private copy of the definition. A designer can add a trigger without rewriting an unrelated immunity. The C scheduler owns the duel. A frozen catalog maps each supported behavior to one implementation.
+The editor should show every card. Each imported or authored card has one editable folder. A designer can add a trigger without rewriting an unrelated immunity. The C scheduler owns the duel. A frozen catalog maps each supported behavior to one implementation.
+
+## Start here
+
+Read the [product and release criteria](PRODUCT.md), then the [current integration audit](INTEGRATION-AUDIT.md). Contributors using any LLM can start with the [shared workflow and task prompt](CONTRIBUTING.md). The [function contracts](CONTRACTS.md) define the initial implementation boundary.
 
 ## Reading guide
 

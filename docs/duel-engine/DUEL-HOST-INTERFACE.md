@@ -1,4 +1,4 @@
-# Host integration · 1.0.0
+# Host integration · 1.1.0
 
 Scope is the [US fork at the reviewed revision](https://github.com/SyrusKyury/tagforce-decomp/tree/1a3c270e60c0268a7ae7d4e3fd0f3f3a49f5311f). Evidence below is static. No coverage, runtime timing or pointer lifetime is inferred from a declaration.
 

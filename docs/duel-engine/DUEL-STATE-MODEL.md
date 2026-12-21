@@ -1,4 +1,4 @@
-# Duel state model · draft 1.0.0
+# Duel state model · draft 1.1.0
 
 The authoritative state is a single committed revision. External commands enter one writer. Renderers and CPU planners receive filtered immutable views. The host owns storage and presentation. The C scheduler owns rule transitions.
 

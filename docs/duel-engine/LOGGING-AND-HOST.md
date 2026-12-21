@@ -1,6 +1,6 @@
 # Duel engine observability and PC host integration
 
-Revision 1.0.0 · 2026-12-21 · Engineering proposal
+Revision 1.1.0 · 2026-12-21 · Engineering proposal
 
 LG requirements apply to new work. ADR-01 proposes a transport for evaluation. This document supplies no runtime implementation or evidence of live compatibility.
 

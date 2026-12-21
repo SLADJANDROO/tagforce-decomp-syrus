@@ -4,18 +4,18 @@
 | Document control | Value |
 |---|---|
 | Identifier | TF1-DE-SPEC |
-| Revision | 1.0.0 · 21 December 2026 |
+| Revision | 1.1.0 · 21 December 2026 |
 | Status | Draft for engineering review. No implementation or release approval implied |
 | Audience | Maintainers, implementing agents, independent reviewers, test engineers and future editor developers |
 | Language | English for this specification, its examples, interface names and handoffs |
 | Target | SyrusKyury/tagforce-decomp · North American ULUS-10136 |
 | Source baseline | 1a3c270e60c0268a7ae7d4e3fd0f3f3a49f5311f |
-| Supersedes | v0.5.0. See MIGRATION-STRATEGY.md for the decision and verification gates |
+| Supersedes | v1.0.0. See MIGRATION-STRATEGY.md for the decision and verification gates |
 | Change authority | Project maintainer for scope, public contracts, fidelity exceptions and release decisions |
 
 **Reading path.** Read sections 1–3 and 11 before claiming work. For a state change, read sections 4–6. For a content change, read sections 7–9. Select the corresponding tests in section 10. Section 12 defines the first deliverables and unresolved questions. Apply [C engineering gates](C-ENGINEERING-STANDARD.md) to all new production functions.
 
-**Delivery target.** A player installs an original custom card by copying one directory. The game validates the definition, offers legal summons and effects, and lets a CPU opponent use the card without a custom strategy. A test runner reproduces the same decisions without graphics or audio. A future editor reads and writes the same format.
+**Delivery target.** A player installs a new card by copying one directory. The game validates the definition, offers legal summons and effects, and lets a CPU opponent use the card without a custom strategy. A test runner reproduces the same decisions without graphics or audio. A future editor reads and writes the same format.
 
 ## 1. Scope, evidence and decision status
 
@@ -229,15 +229,15 @@ Start with complete recalculation at logical checkpoints. Distinguish printed va
 
 Desktop only. An explicit data directory overrides an explicitly enabled portable mode, which overrides the OS default. Display the effective path. Read-only installations must report write failures without damaging existing data. Store decks, saves, replays, logs and disposable caches in separate subdirectories. Never treat a save as cache. Browser persistence and the proposed virtual root are specified in WASM-ARCHITECTURE.md.
 
-Under `duel-engine/cards/`, discover direct children of `original/`, `custom/` and `overlays/`. A local importer produces the original catalog from the user's own supported copy. Track disc edition, importer version, mapping to original IDs, hashes and unresolved behavior. Reimport to staging, preserve custom folders and activate the completed catalog atomically. An imported definition can have metadata available while its rules remain C-only. Generated original folders may be virtual. Store only user changes as overlays.
+Discover one folder per card under `duel-engine/cards/`. Materialize editable original definitions at first import. Follow [folder and reset rules](CONTENT-PACKAGE-SPECIFICATION.md). Keep provider selection internal.
 
 | Path relative to a card folder | Requirement |
 |---|---|
 | card.toml | Required. Stable identity and static metadata |
 | artwork.* | Optional illustration, including animated formats when supported |
 | summon.* and attack.* | Independent optional presentation clips |
-| summons/*.lua | One local recipe or procedure per file |
-| effects/*.lua | One effect definition per file |
+| summon-KEY.lua | One local recipe or procedure per file |
+| effect-KEY.lua | One effect definition per file |
 | ai.lua | Optional strategy hints |
 
 Do not require duplicate filename lists or registration tables. A filename stem identifies an effect or procedure within the definition. Renaming a persistent key requires a migration. Discovery order must be stable but must never decide gameplay priority.
@@ -289,7 +289,7 @@ special = "restricted"
 
 Use standard for ordinary type rules, restricted for an initial procedure with later reuse where allowed, exclusive for explicitly admitted routes, and forbidden for intrinsic prohibition. Distinguish rule exceptions from generic permission. An extra procedure adds an option unless a static restriction removes the default. Do not infer formal Fusion Summon status from a destination or card type.
 
-Example of a standalone recipe in `summons/fusion.lua`:
+Example of a standalone recipe in `summon-fusion.lua`:
 
 ```lua
 return Summon.fusion {
@@ -300,7 +300,7 @@ return Summon.fusion {
 }
 ```
 
-Alternative direct route in `summons/contact.lua` for the same synthetic card:
+Alternative direct route in `summon-contact.lua` for the same synthetic card:
 
 ```lua
 return Summon.contact_fusion {
@@ -329,7 +329,7 @@ A recipe describes eligible combinations. The enabling effect or procedure suppl
 
 The candidate authoring families are continuous, trigger, ignition, quick, activate, replacement, restriction and rule. Implement them in evidence-backed slices. Unsupported declarations fail validation with a clear capability diagnostic. The same Status API serves temporary and continuous contributions.
 
-Example of `effects/dragon-power.lua` for lab.sky-dragon:
+Example of `effect-dragon-power.lua` for lab.sky-dragon:
 
 ```lua
 return Effect.continuous {

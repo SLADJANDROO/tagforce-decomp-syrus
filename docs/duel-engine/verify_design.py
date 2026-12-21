@@ -26,6 +26,9 @@ for path in root.rglob("*.md"):
             json.loads(sample)
 
 for filename, prefix, count in [
+    ("PRODUCT.md", "P", 10),
+    ("INTEGRATION-AUDIT.md", "U", 10),
+    ("CONTRACTS.md", "C", 21),
     ("MIGRATION-STRATEGY.md", "M", 7),
     ("DUEL-HOST-INTERFACE.md", "H", 6),
     ("DUEL-STATE-MODEL.md", "S", 7),
@@ -36,6 +39,17 @@ for filename, prefix, count in [
     ids = re.findall(r"^\| " + prefix + r"(\d+) ", data, re.M)
     if list(map(int, ids)) != list(range(1, count + 1)):
         raise ValueError(f"Check IDs in {filename}")
+
+spec = (root / "TF1-Duel-Engine-Specification.md").read_text(encoding="utf-8")
+example = root / "examples" / "sky-dragon"
+for name in ("card.toml", "effect-dragon-power.lua"):
+    sample = (example / name).read_text(encoding="utf-8")
+    if not sample.strip() or sample not in spec:
+        raise ValueError(f"Example differs from specification: {name}")
+card = tomllib.loads((example / "card.toml").read_text(encoding="utf-8"))
+if card["id"] != "lab.sky-dragon" or card["atk"] != 1800:
+    raise ValueError("Update the product acceptance fixture")
+print("10 product journeys, 10 US sites, 21 contracts and both example files checked.")
 
 subprocess.run([sys.executable, "-B", "-m", "unittest", "test_mapping"], cwd=quality, check=True)
 with tempfile.TemporaryDirectory() as work:

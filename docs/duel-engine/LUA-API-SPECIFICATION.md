@@ -4,7 +4,7 @@ Evaluate embedded Lua 5.4 in W06. Pin a reviewed version only after threaded web
 
 ## Independent observer
 
-Candidate effects/welcome.lua for the synthetic overlay. This is a new API example.
+Candidate effect-welcome.lua in an existing card folder. This is a new API example.
 
 ```lua
 return Effect.trigger {
