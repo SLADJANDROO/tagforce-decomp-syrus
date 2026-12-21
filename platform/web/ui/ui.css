@@ -22,7 +22,8 @@
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
-body { margin: 0; min-height: 100dvh; color: var(--ink); }
+html, body { overflow: hidden; }
+body { margin: 0; height: 100dvh; color: var(--ink); }
 h1, h2 { margin: 0; font-family: "SF Pro Display", "Avenir Next", Inter, "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: -.015em; }
 .grow { flex: 1; } .muted { color: var(--muted); }
 
@@ -41,8 +42,8 @@ h1, h2 { margin: 0; font-family: "SF Pro Display", "Avenir Next", Inter, "Segoe 
 @media (prefers-reduced-transparency: reduce) { .glass, [popover] { background: var(--flat); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 
 /* ---- stage: the screen takes the window, the controls float over it ---- */
-main { display: grid; gap: 14px; padding-bottom: 28px; }
-.stage { position: relative; height: 100dvh; min-height: 420px; background: #000; overflow: hidden; display: grid; }
+main { height: 100dvh; display: grid; }
+.stage { position: relative; height: 100%; background: #000; overflow: hidden; display: grid; }
 #view { grid-area: 1 / 1; justify-self: center; align-self: center; width: min(100%, calc((100dvh) * 480 / 272)); aspect-ratio: 480 / 272; max-height: 100%; outline: none; }
 .stage:fullscreen #view { width: min(100%, calc(100vh * 480 / 272)); }
 .stage:fullscreen { height: 100%; }
@@ -105,7 +106,7 @@ select { font: inherit; color: inherit; background: light-dark(rgb(255 255 255 /
 .win > header button { padding: 6px; }
 #log { flex: 1; margin: 0; overflow: auto; padding: 10px 14px; border-top: 1px solid var(--line); font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; user-select: text; }
 
-@media (max-width: 640px) { .bar h1 { display: none; } .pill { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .stage { height: auto; aspect-ratio: 480 / 272; min-height: 0; } #view { width: 100%; } }
+@media (max-width: 640px) { .bar h1 { display: none; } .pill { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ---- controls panel ---- */
