@@ -81,6 +81,8 @@ static u32 draw_maxv;                   /* largest through-mode v of the current
 unsigned texmod_find(u32 addr, const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg, u32 low, u32 maxv,
                      unsigned (*upload)(const void *rgba, int w, int h));
 u32 texmod_clut_hash(const u8 *clut, u32 n);
+void texmod_dump_prepare(const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg, u32 low, u32 maxv);
+void texmod_dump_commit(const void *rgba, u32 w, u32 h);
 static int gl_on;                       /* 1: draw with GL; 0: only follow the lists */
 unsigned int frame_no;                  /* presented frames (window.c: scripted pad) */
 static unsigned int trace_frame = ~0u;  /* TAGFORCE_GE_TRACE */
@@ -548,6 +550,7 @@ static GLuint tex_get(float *xf)
                               swz && fmt == 4 ? 0 : draw_maxv, tex_upload);   /* swizzled CLUT4: all 512 rows */
         if (t->rep)
             return t->rep;
+        texmod_dump_prepare(src, fmt, tw, th, reg[0xA8] & 0xFFFF, low, swz && fmt == 4 ? 0 : draw_maxv);
     }
     if (!texbuf) {
         texbuf = malloc(1024 * 1024 * 4);
@@ -581,6 +584,7 @@ static GLuint tex_get(float *xf)
         }
     }
 upload:
+    texmod_dump_commit(texbuf, tw, th);
     glBindTexture(GL_TEXTURE_2D, t->id);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, texbuf);
     return t->id;

@@ -27,9 +27,10 @@ portable C with the game logic (duel engine, story, menus) separated from the PS
 5. [Native Linux build](#native-linux-build)
 6. [Controls, saves and options](#controls-saves-and-options)
 7. [Mods](#mods-native-linux-build)
-8. [Working on the decompilation](#working-on-the-decompilation)
-9. [Repository layout and documentation](#repository-layout-and-documentation)
-10. [Credits and legal](#credits-and-legal)
+8. [Extracted assets and graphics patches](#extracted-assets-and-graphics-patches)
+9. [Working on the decompilation](#working-on-the-decompilation)
+10. [Repository layout and documentation](#repository-layout-and-documentation)
+11. [Credits and legal](#credits-and-legal)
 
 ## Status
 
@@ -214,6 +215,27 @@ python3 tools/mod_hd.py ~/Downloads/"TAG FORCE 1 HD" official
 HD textures only show at a higher internal resolution: on a 1080p screen use
 `TAGFORCE_RENDER_SCALE=4 TAGFORCE_ROOT=extracted build/host/tagforce`. `TAGFORCE_TEXMOD_LOG=1` prints each replaced
 texture and the name of each one with no replacement (the name a new pack would use).
+
+## Extracted assets and graphics patches
+
+The first time the game uses a texture, the port saves it as a PNG in `assets/textures/` (in the browser: in the
+page's storage, `/assets`). The file is named the way a [PPSSPP texture pack](https://www.ppsspp.org/docs/reference/texture-replacement/)
+names it and `assets/textures/textures.ini` lists them all, so that folder already is a texture mod. Files that exist
+are **never replaced**, so what you edit stays; set `TAGFORCE_ASSETS=0` to turn the extraction off, or
+`TAGFORCE_ASSETS=<folder>` to put it elsewhere.
+
+To patch the graphics: edit or redraw the PNGs (any size; keep the transparency), copy the folder (or only the files
+you changed, plus a `textures.ini` with their lines) into `mods/<name>/`, and start the game. In the browser use
+**Export textures** (a `.tar` of the extracted PNGs) and **import mod** (choose the folder with `textures.ini`), then
+reload the page.
+
+Textures appear as you play: the title screen first, then each menu, duel or story scene the first time it is shown.
+The movies work the same way on the native Linux build: the first time one plays, its H.264 video is copied
+(not re-encoded) to `assets/movies/<name>.mp4`; replace that file with a better video of the same length and the game
+plays it. The browser build still plays the movies from the disc.
+
+The files are PNG, not AVIF or WebP: lossless, editable everywhere and fast to write while the game runs. Nothing here
+is smaller than the original; the point is that every graphic is an ordinary file you can replace.
 
 ## Working on the decompilation
 

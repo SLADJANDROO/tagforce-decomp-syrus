@@ -142,3 +142,15 @@ falha (`undefined symbol: duel_088A8B94` em `libduel_eng/effects_088AF390.o`): o
   (`Math.min(speed, 2)` em `pre.js`): suave, mas fora de sincronia acima de 2x.
 - Medições: `web_frames`, `web_pad_polls`, `web_ge_ms`, `web_present_ms` (exportadas) dão quadros apresentados, leituras
   do pad e tempo em `sceDisplaySetFrameBuf`.
+
+## Texturas extraídas (patches gráficos)
+
+`texmod.c` (`texmod_dump_prepare/commit`, chamadas de `tex_get` em `ge.c`): toda textura decodificada que nenhuma mod
+substitui é gravada uma vez em `$TAGFORCE_ASSETS/textures/<chave><hash>.png` com o nome xxh64/ignoreAddress do PPSSPP e uma
+linha em `textures.ini`, então a pasta já é uma mod. Nunca sobrescreve (um arquivo existente é pulado), escreve via
+`.tmp` + `rename`, limite de 60000 arquivos por execução, desligado com `TAGFORCE_ASSETS=0`. No navegador `/assets` e
+`/mods` são IDBFS (persistem; sincronizados a cada 15 s); a página tem "Export textures" (tar) e "import mod" (pasta).
+Observado: PNGs RGBA válidos, 8 entradas mantidas após recarregar, mod importada carregada ("mod t1, 5 textures").
+Os PNGs são lidos com `open/read` + `png_image_begin_read_from_memory` porque o `fopen/fread` do libpng cai nos
+interpostos do jogo. Vídeos (só Linux, `mpeg.c`): `assets/movies/<nome>.mp4` = o H.264 do PMF copiado com `ffmpeg -c copy`
+na primeira exibição e nunca substituído; não há ganho de tamanho (92% do PMF) e o navegador ainda lê o PMF.

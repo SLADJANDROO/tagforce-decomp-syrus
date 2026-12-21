@@ -83,8 +83,60 @@ int web_video_read(unsigned char *dst, int w, int h);
 void web_video_close(void);
 #endif
 
+#if !defined(HOST_SDL_MEDIA) && !defined(__EMSCRIPTEN__)
+/* The editable copy of a movie's video: $TAGFORCE_ASSETS/movies/<name>.mp4 (default ./assets; TAGFORCE_ASSETS=0 off),
+   the H.264 stream of the PMF copied as it is (no re-encoding), made the first time the movie plays and never
+   replaced afterwards: put a better video there (same size and length) and the game plays it. Returns the path to
+   play, the PMF itself when there is no copy. */
+static const char *movie_copy(const char *path, char *out, size_t cap)
+{
+    const char *dir = getenv("TAGFORCE_ASSETS"), *base = strrchr(path, '/'), *dot;
+    char tmp[1100], d[1024];
+    struct stat st;
+    size_t n;
+
+    if (dir && !strcmp(dir, "0"))
+        return path;
+    if (!dir || !*dir)
+        dir = "assets";
+    base = base ? base + 1 : path;
+    dot = strrchr(base, '.');
+    n = dot ? (size_t)(dot - base) : strlen(base);
+    if (n > 200 || strlen(dir) > 700)
+        return path;
+    snprintf(d, sizeof d, "%s/movies", dir);
+    snprintf(out, cap, "%s/%.*s.mp4", d, (int)n, base);
+    if (stat(out, &st) == 0 && st.st_size > 0)
+        return out;
+    mkdir(dir, 0777);
+    mkdir(d, 0777);
+    snprintf(tmp, sizeof tmp, "%s.tmp.mp4", out);
+    {
+        char *argv[] = { "ffmpeg", "-nostdin", "-loglevel", "fatal", "-y", "-i", (char *)path, "-an", "-c:v", "copy",
+            "-movflags", "+faststart", tmp, 0 };
+        pid_t pid;
+        int status = 0;
+
+        if (posix_spawnp(&pid, argv[0], 0, 0, argv, environ) != 0)
+            return path;
+        waitpid(pid, &status, 0);
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || stat(tmp, &st) != 0 || st.st_size <= 0 ||
+            rename(tmp, out) != 0) {
+            unlink(tmp);
+            return path;
+        }
+    }
+    fprintf(stderr, "mpeg: video copy %s\n", out);
+    return out;
+}
+#endif
+
 static void open_video(Mpeg *c, const char *path)
 {
+#if !defined(HOST_SDL_MEDIA) && !defined(__EMSCRIPTEN__)
+    char copy[1100];
+    path = movie_copy(path, copy, sizeof copy);
+#endif
 #ifdef __EMSCRIPTEN__
     size_t size;
     unsigned char *d = media_load(path, &size);

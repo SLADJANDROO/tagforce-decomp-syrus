@@ -16,6 +16,9 @@
    executable), so this file allocates with __libc_malloc and parses by hand. */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <png.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -338,19 +341,33 @@ unsigned texmod_find(u32 addr, const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg,
         /* first match = highest priority mod (reps are in mod order) */
         if (!r->gl && !r->failed) {
             png_image img;
-            void *buf;
+            void *buf, *file = 0;
+            struct stat st;
+            int fd = open(r->path, O_RDONLY);
+
+            /* read the file here and decode from memory: libpng's own fopen/fread would resolve to the game's
+               interposed ones in the browser build */
             memset(&img, 0, sizeof img);
             img.version = PNG_IMAGE_VERSION;
-            if (png_image_begin_read_from_file(&img, r->path)) {
-                img.format = PNG_FORMAT_RGBA;
-                buf = __libc_malloc(PNG_IMAGE_SIZE(img));
-                if (buf && png_image_finish_read(&img, 0, buf, 0, 0)) {
-                    r->w = img.width;
-                    r->h = img.height;
-                    r->gl = upload(buf, r->w, r->h);
+            if (fd >= 0 && fstat(fd, &st) == 0 && st.st_size > 0 && (file = __libc_malloc(st.st_size))) {
+                ssize_t got = 0, n;
+
+                while (got < st.st_size && (n = read(fd, (char *)file + got, st.st_size - got)) > 0)
+                    got += n;
+                if (got == st.st_size && png_image_begin_read_from_memory(&img, file, got)) {
+                    img.format = PNG_FORMAT_RGBA;
+                    buf = __libc_malloc(PNG_IMAGE_SIZE(img));
+                    if (buf && png_image_finish_read(&img, 0, buf, 0, 0)) {
+                        r->w = img.width;
+                        r->h = img.height;
+                        r->gl = upload(buf, r->w, r->h);
+                    }
+                    __libc_free(buf);
                 }
-                __libc_free(buf);
             }
+            if (fd >= 0)
+                close(fd);
+            __libc_free(file);
             png_image_free(&img);
             if (!r->gl) {
                 r->failed = 1;
@@ -366,4 +383,162 @@ unsigned texmod_find(u32 addr, const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg,
         fprintf(stderr, "texmod: miss %016llx%08x fmt %u %ux%u bufw %u\n", (unsigned long long)low,
                 data_hash(&(Mod){ H_XXH64, 1, 0, 0 }, p, fmt, w, h, bufw), fmt, w, h, bufw);
     return 0;
+}
+
+/* --- texture dump: the editable copy of every texture the game uses ---
+
+   Every texture the game decodes that no mod replaces is written once, as a PNG, to $TAGFORCE_ASSETS/textures
+   (default ./assets/textures; TAGFORCE_ASSETS=0 turns it off), named as an xxh64 / ignoreAddress PPSSPP pack names it.
+   textures.ini next to them makes that folder a mod: edit or redraw a PNG, copy the folder (or just the files you
+   changed) into mods/ and the game shows it. A file that already exists is never replaced, so edits survive. Frame
+   buffers sampled as textures never reach this code (they are not decoded), and the count is capped for the textures
+   the game regenerates all the time. */
+
+#define DUMP_MAX 60000
+#define SEEN_SIZE (1 << 17)
+
+typedef struct { u64 key; u32 hash; int used; } Seen;
+static Seen *seen;
+static int ndump, dump_on = -1;
+static char *dump_dir;
+static struct { u64 key; u32 hash; int valid; } pend;
+
+static void hex(char *d, u64 v, int n)
+{
+    int i;
+
+    for (i = n - 1; i >= 0; i--, v >>= 4)
+        d[i] = "0123456789abcdef"[v & 15];
+    d[n] = 0;
+}
+
+static int mkdirs(const char *path)
+{
+    char *p = dupstr(path), *c;
+    int r = 0;
+
+    for (c = p + 1; *c; c++)
+        if (*c == '/') {
+            *c = 0;
+            mkdir(p, 0777);
+            *c = '/';
+        }
+    r = mkdir(p, 0777) == 0 || access(p, F_OK) == 0;
+    __libc_free(p);
+    return r;
+}
+
+static void dump_init(void)
+{
+    const char *e = getenv("TAGFORCE_ASSETS");
+    char *root;
+
+    dump_on = 0;
+    if (e && !strcmp(e, "0"))
+        return;
+    root = (e && *e) ? dupstr(e) : dupstr("assets");
+    dump_dir = join3(root, "/textures", "");
+    __libc_free(root);
+    if (!mkdirs(dump_dir)) {
+        fprintf(stderr, "texmod: cannot create %s: textures are not dumped\n", dump_dir);
+        return;
+    }
+    seen = __libc_malloc(SEEN_SIZE * sizeof *seen);
+    memset(seen, 0, SEEN_SIZE * sizeof *seen);
+    dump_on = 1;
+}
+
+/* called when the texture has no replacement, before the data is decoded: remembers its PPSSPP name */
+void texmod_dump_prepare(const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg, u32 low, u32 maxv)
+{
+    static const Mod xx64 = { H_XXH64, 1, 0, 0 };
+    u32 bufw;
+
+    pend.valid = 0;
+    if (dump_on < 0)
+        dump_init();
+    if (dump_on <= 0 || ndump >= DUMP_MAX || fmt > 10)
+        return;
+    bufw = bufw_reg & alignmask[fmt];
+    if (!bufw)
+        bufw = 128 / bpp[fmt];
+    if (h == 512 && maxv && maxv < 512)
+        h = maxv < 272 ? 272 : maxv;
+    pend.key = low;
+    pend.hash = data_hash(&xx64, p, fmt, w, h, bufw);
+    pend.valid = 1;
+}
+
+/* the decoded RGBA of that texture: written unless seen already or the file exists */
+void texmod_dump_commit(const void *rgba, u32 w, u32 h)
+{
+    u32 slot;
+    char name[40], *path, *ini;
+    png_image img;
+    png_alloc_size_t size = 0;
+    void *buf;
+    int fd, fresh;
+
+    if (!pend.valid)
+        return;
+    pend.valid = 0;
+    slot = (u32)(pend.key * 0x9E3779B97F4A7C15ull >> 40 ^ pend.hash * 2654435761u) & (SEEN_SIZE - 1);
+    for (;; slot = (slot + 1) & (SEEN_SIZE - 1)) {
+        if (!seen[slot].used)
+            break;
+        if (seen[slot].key == pend.key && seen[slot].hash == pend.hash)
+            return;
+    }
+    seen[slot].used = 1;
+    seen[slot].key = pend.key;
+    seen[slot].hash = pend.hash;
+    hex(name, pend.key, 16);
+    hex(name + 16, pend.hash, 8);
+    name[24] = '.'; name[25] = 'p'; name[26] = 'n'; name[27] = 'g'; name[28] = 0;
+    path = join3(dump_dir, "/", name);
+    if (access(path, F_OK) == 0) {   /* never replace an edited file */
+        __libc_free(path);
+        return;
+    }
+    memset(&img, 0, sizeof img);
+    img.version = PNG_IMAGE_VERSION;
+    img.width = w;
+    img.height = h;
+    img.format = PNG_FORMAT_RGBA;
+    if (png_image_write_to_memory(&img, 0, &size, 0, rgba, 0, 0) && size &&
+        (buf = __libc_malloc(size))) {
+        png_alloc_size_t n = size;
+        char *tmp = join3(path, ".tmp", "");
+
+        if (png_image_write_to_memory(&img, buf, &n, 0, rgba, 0, 0) && (fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666)) >= 0) {
+            int ok = write(fd, buf, n) == (ssize_t)n;
+
+            close(fd);
+            if (ok && rename(tmp, path) == 0) {
+                ini = join3(dump_dir, "/textures.ini", "");
+                fresh = access(ini, F_OK) != 0;
+                if ((fd = open(ini, O_WRONLY | O_CREAT | O_APPEND, 0666)) >= 0) {
+                    char line[80];
+                    static const char head[] = "[options]\nhash = xxh64\nignoreAddress = true\n[hashes]\n";
+
+                    if (fresh && write(fd, head, sizeof head - 1) < 0)
+                        ok = 0;
+                    memcpy(line, name, 24);
+                    line[24] = ' '; line[25] = '='; line[26] = ' ';
+                    memcpy(line + 27, name, 28);
+                    line[55] = '\n';
+                    if (write(fd, line, 56) < 0)
+                        ok = 0;
+                    close(fd);
+                }
+                __libc_free(ini);
+                ndump++;
+            } else {
+                unlink(tmp);
+            }
+        }
+        __libc_free(tmp);
+        __libc_free(buf);
+    }
+    __libc_free(path);
 }

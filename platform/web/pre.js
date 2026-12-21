@@ -55,6 +55,13 @@ Module.preRun.push(function () {
     ENV.TAGFORCE_ROOT = '/disc';
     Object.keys(process.env).forEach(function (k) { if (k.indexOf('TAGFORCE_') === 0 && k !== 'TAGFORCE_HOSTDIR') ENV[k] = process.env[k]; });
     ENV.TAGFORCE_ROOT = '/disc';
+    if (process.env.TAGFORCE_ASSETS_HOST) {   // tests: the extracted assets go to a host folder
+      FS.mkdir('/assets');
+      FS.mount(NODEFS, { root: process.env.TAGFORCE_ASSETS_HOST }, '/assets');
+      ENV.TAGFORCE_ASSETS = '/assets';
+    } else {
+      ENV.TAGFORCE_ASSETS = '0';
+    }
     if (process.env.TAGFORCE_DUMP_EVERY) {   // thread state on stderr, like `kill -USR1` on the Linux host
       setInterval(function () { if (Module._host_dump_threads) Module._host_dump_threads(); }, +process.env.TAGFORCE_DUMP_EVERY);
     }
@@ -62,6 +69,24 @@ Module.preRun.push(function () {
   }
   ENV.TAGFORCE_ROOT = '/iso';
   ENV.TAGFORCE_SAVE = '/saves/ms0';
+  // extracted assets (textures as PNG, platform/pc/texmod.c): persistent in IndexedDB, never replaced once written
+  if (!Module.webReplay && typeof indexedDB !== 'undefined' && typeof IDBFS !== 'undefined') {
+    ENV.TAGFORCE_ASSETS = '/assets';
+    FS.mkdir('/assets');
+    FS.mount(IDBFS, {}, '/assets');
+    addRunDependency('assets');
+    FS.syncfs(true, function () { removeRunDependency('assets'); });
+    setInterval(function () { FS.syncfs(false, function () {}); }, 15000);
+    // texture mods (PPSSPP packs) imported from the page: /mods/<name>/textures.ini + PNGs, read when the first texture loads
+    ENV.TAGFORCE_MODS = '/mods';
+    FS.mkdir('/mods');
+    FS.mount(IDBFS, {}, '/mods');
+    addRunDependency('mods');
+    FS.syncfs(true, function () { removeRunDependency('mods'); });
+    setInterval(function () { FS.syncfs(false, function () {}); }, 15000);
+  } else {
+    ENV.TAGFORCE_ASSETS = '0';
+  }
   if (Module.webEnv) Object.keys(Module.webEnv).forEach(function (k) { ENV[k] = Module.webEnv[k]; });
   // saves as {path: base64}: a recording carries the memory stick it started from, a replay runs on exactly that
   function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); }
