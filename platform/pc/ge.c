@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 int host_speed(void);
+long long host_now_us(void);
 
 typedef unsigned int u32;
 typedef unsigned short u16;
@@ -1520,12 +1521,17 @@ static void display_frame(void *data)
     dump(f);
     if (f) {
         /* fast-forward: the browser shows at most one frame per display refresh and blocks the game on it, which
-           capped any speed at ~2x; show every speed-th frame (the drawing above still happens for all of them) */
-        static unsigned skipped;
+           capped any speed at ~2x; above 1x show the latest frame at the display's pace (~60 per second of real
+           time) instead of every speed-th one: the game cannot always run at exactly speed x, and counting frames
+           made the shown steps uneven, which looked like judder (the drawing above still happens for all of them) */
+        static long long last_present;
         int sp = host_speed();
+        long long now = host_now_us();
 
-        if (sp <= 1 || ++skipped % sp == 0)
+        if (sp <= 1 || now - last_present >= 15500) {
+            last_present = now;
             host_present();
+        }
     }
     return;
 }
