@@ -4,7 +4,7 @@
   const status = (t, s) => TF.status(t, s || 'busy');
   const done = () => TF.status(TF.state.phase === 'running' ? 'running' : 'waiting', TF.state.phase === 'running' ? 'running' : 'idle');
 
-  TF.add({ id: 'tx-install', group: 'Textures', section: 'Patches', kind: 'file', order: 10, icon: '⤓', label: 'Install patch…',
+  TF.add({ id: 'tx-install', group: 'Textures', section: 'Patches', kind: 'file', order: 10, icon: 'import', label: 'Install patch…',
     accept: '.zip', hint: 'A texture pack (.zip with textures.ini and PNGs): a patch holds only the textures it changes',
     async onFiles([f]) {
       if (!f) return;
@@ -31,7 +31,7 @@
       }
     } });
 
-  TF.add({ id: 'tx-export', group: 'Textures', section: 'Export', kind: 'button', order: 30, icon: '⤒', label: 'Export textures in use', needs: 'running',
+  TF.add({ id: 'tx-export', group: 'Textures', section: 'Export', kind: 'button', order: 30, icon: 'export', label: 'Export textures in use', needs: 'running',
     hint: 'A pack with the textures the game has used so far (PNG named by hash + textures.ini). Draw over them, keep only the changed ones: that is a patch',
     run() {
       const FS = Module.FS, dir = '/assets/textures', out = [];
@@ -40,7 +40,7 @@
       TF.log(`textures exported: ${Math.max(0, out.length - 1)} images; draw over them and install the zip as a patch`, 'ok');
     } });
 
-  TF.add({ id: 'tx-extract', group: 'Textures', kind: 'button', order: 40, icon: '▦', label: 'Extract all game images', needs: 'disc',
+  TF.add({ id: 'tx-extract', group: 'Textures', kind: 'button', order: 40, icon: 'images', label: 'Extract all game images', needs: 'disc',
     hint: 'Every image and movie of the disc (PNG, .h264), named like the game\'s files, as a zip. A reference to look at and draw over; takes a while',
     run() {
       if (!TF.state.iso || !(navigator.storage && navigator.storage.getDirectory)) return;

@@ -10,33 +10,44 @@
 <body>
 <!-- The page is a shell: ui/core.js builds the menus, the quick controls and the key legend from what the files in
      ui/features/ register (TF.add), so a new feature is one new file there and appears by itself. -->
-<header class="bar">
-  <div class="brand"><span class="logo" aria-hidden="true">◆</span><h1>Tag Force</h1></div>
-  <nav id="menus" class="menus" aria-label="Menus"></nav>
-  <span class="grow"></span>
-  <output id="status" class="pill" data-state="idle">waiting for a disc image</output>
-</header>
+<!-- Refraction for the glass: displaces what is behind a panel a little, more toward its edge. Used by ui.css on Chromium only. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="lg" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".012 .02" numOctaves="2" seed="7" result="n"/>
+    <feGaussianBlur in="n" stdDeviation="3" result="nb"/>
+    <feDisplacementMap in="SourceGraphic" in2="nb" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 
 <main>
   <section class="stage" id="stage">
     <!-- #canvas is handed to the game's video thread (OffscreenCanvas); the frames come back as bitmaps and are shown on #view -->
     <canvas id="canvas" width="960" height="544" hidden></canvas>
     <canvas id="view" width="960" height="544" tabindex="0"></canvas>
+
+    <!-- ui/core.js builds the menus, the quick controls and the key legend from what the files in ui/features/ register
+         (TF.add), so a new feature is one new file there and appears by itself. The bars float over the screen as glass. -->
+    <header class="bar glass">
+      <h1>Tag Force</h1>
+      <nav id="menus" class="menus" aria-label="Menus"></nav>
+      <span class="grow"></span>
+      <output id="status" class="pill" data-state="idle">Waiting for a disc image</output>
+    </header>
+
     <div class="drop" id="drop">
-      <div class="card">
-        <h2>Play Yu-Gi-Oh! GX Tag Force</h2>
-        <p>Choose your own disc image of the North American release (ULUS-10136), or drop it here.
-           It is read on this device and never uploaded.</p>
-        <label class="primary">Choose disc image<input type="file" id="iso" accept=".iso,.ISO" hidden></label>
+      <div class="card glass">
+        <h2>Choose your disc image</h2>
+        <p>The North American release (ULUS-10136). Pick the file or drop it on this window; it is read on this device and never uploaded.</p>
+        <label class="primary">Choose file<input type="file" id="iso" accept=".iso,.ISO" hidden></label>
       </div>
     </div>
-  </section>
 
-  <div class="quick" id="quick" aria-label="Quick controls"></div>
+    <div class="quick glass" id="quick" aria-label="Quick controls"></div>
+  </section>
 
   <section class="keys" id="keys" aria-label="Controls"></section>
 
-  <details class="console" id="console">
+  <details class="console glass" id="console">
     <summary><span>Console</span><span id="lastline" class="muted"></span></summary>
     <pre id="log"></pre>
   </details>

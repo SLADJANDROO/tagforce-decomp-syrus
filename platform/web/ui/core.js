@@ -46,6 +46,20 @@ function el(tag, props, ...kids) {
   return e;
 }
 
+
+// One icon family (24px grid, 1.6 stroke, round caps): features give an icon by name, never a glyph or an emoji.
+const ICONS = {
+  fullscreen: 'M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4',
+  import: 'M12 4v11m0 0-4-4m4 4 4-4M5 19h14',
+  export: 'M12 15V4m0 0L8 8m4-4 4 4M5 19h14',
+  images: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 16l4.5-4.5L13 16l3-3 4 4M15.5 8.5h.01',
+  report: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5',
+  memory: 'M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4',
+};
+TF.icon = (n) => { const s = document.createElement('span'); s.className = 'ic'; s.setAttribute('aria-hidden', 'true');
+  if (ICONS[n]) s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + ICONS[n] + '"/></svg>';
+  return s; };
+
 function control(f) {   // a quick control: toggle, select or button
   const off = !TF.enabled(f);
   if (f.kind === 'toggle') {
@@ -59,7 +73,7 @@ function control(f) {   // a quick control: toggle, select or button
     sel.onchange = () => { f.value = sel.value; f.set && f.set(sel.value); };
     return el('label', { className: 'ctl', title: f.hint || '' }, f.label, sel);
   }
-  return el('button', { textContent: (f.icon ? f.icon + ' ' : '') + f.label, disabled: off, title: f.hint || '', onclick: () => f.run && f.run() });
+  return el('button', { disabled: off, title: f.hint || '', onclick: () => f.run && f.run() }, f.icon ? TF.icon(f.icon) : '', f.label);
 }
 
 function menuItem(f) {
@@ -68,11 +82,11 @@ function menuItem(f) {
     const inp = el('input', { type: 'file', accept: f.accept || '', multiple: !!f.multiple, hidden: true });
     inp.onchange = () => { const files = [...inp.files]; inp.value = ''; f.onFiles && f.onFiles(files); };
     const b = el('button', { className: 'item', disabled: !TF.enabled(f), title: f.hint || '', onclick: () => inp.click() },
-      el('span', { className: 'ic', textContent: f.icon || '' }), el('span', {}, f.label, f.hint ? el('small', { textContent: f.hint }) : ''));
+      TF.icon(f.icon), el('span', {}, f.label, f.hint ? el('small', { textContent: f.hint }) : ''));
     return el('div', {}, b, inp);
   }
   return el('button', { className: 'item', disabled: !TF.enabled(f), title: f.hint || '', onclick: () => f.run && f.run() },
-    el('span', { className: 'ic', textContent: f.icon || '' }), el('span', {}, f.label, f.hint ? el('small', { textContent: f.hint }) : ''));
+    TF.icon(f.icon), el('span', {}, f.label, f.hint ? el('small', { textContent: f.hint }) : ''));
 }
 
 let popId = 0;
@@ -142,7 +156,7 @@ onmessage = (e) => {
   }
 };`;
 
-function setPhase(p) { TF.state.phase = p; TF.emit('phase', p); }
+function setPhase(p) { TF.state.phase = p; document.body.dataset.phase = p; TF.emit('phase', p); }
 
 TF.start = function (file) {
   if (TF.state.phase !== 'idle') return;
@@ -196,3 +210,6 @@ if (!self.crossOriginIsolated) TF.log('Not cross-origin isolated: threads need t
   TF.render();
   TF.emit('ready');
 })();
+
+// Refracting glass needs backdrop-filter: url(#…), which only Chromium honours; elsewhere the CSS falls back to blur.
+if (navigator.userAgentData) document.documentElement.classList.add('lg');
