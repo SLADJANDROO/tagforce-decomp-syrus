@@ -1,0 +1,3 @@
+function,configuration,test,contract,counterexample
+phase_example.c/is_opponent_turn,c17,valid_sides,Opposite side only,Always return false
+phase_example.c/is_opponent_turn,c17,invalid_sides,Reject either invalid input,Compare without range checks
