@@ -77,13 +77,33 @@ Module.preRun.push(function () {
     addRunDependency('assets');
     FS.syncfs(true, function () { removeRunDependency('assets'); });
     setInterval(function () { FS.syncfs(false, function () {}); }, 15000);
-    // texture mods (PPSSPP packs) imported from the page: /mods/<name>/textures.ini + PNGs, read when the first texture loads
+    // texture packs installed from the Textures menu (OPFS, platform/web/textures.js) are copied into /mods at start
     ENV.TAGFORCE_MODS = '/mods';
     FS.mkdir('/mods');
-    FS.mount(IDBFS, {}, '/mods');
-    addRunDependency('mods');
-    FS.syncfs(true, function () { removeRunDependency('mods'); });
-    setInterval(function () { FS.syncfs(false, function () {}); }, 15000);
+    if (navigator.storage && navigator.storage.getDirectory) {
+      addRunDependency('packs');
+      (async function () {
+        try {
+          var root = await (await navigator.storage.getDirectory()).getDirectoryHandle('tagforce-assets'), meta = { order: [], disabled: [] };
+          try { meta = JSON.parse(await (await (await root.getFileHandle('packs.json')).getFile()).text()); } catch (e) {}
+          var packs = await root.getDirectoryHandle('packs'), names = [];
+          async function copy(dir, to) {
+            for await (var ent of dir.entries()) {
+              if (ent[1].kind === 'directory') { try { FS.mkdir(to + '/' + ent[0]); } catch (e) {} await copy(ent[1], to + '/' + ent[0]); }
+              else FS.writeFile(to + '/' + ent[0], new Uint8Array(await (await ent[1].getFile()).arrayBuffer()));
+            }
+          }
+          for (var name of meta.order) {
+            if (meta.disabled.indexOf(name) >= 0) continue;
+            FS.mkdir('/mods/' + name);
+            await copy(await packs.getDirectoryHandle(name), '/mods/' + name);
+            names.unshift(name);   // the pack installed last wins
+          }
+          FS.writeFile('/mods/mods.txt', names.join('\n') + '\n');
+        } catch (e) { /* no packs installed */ }
+        removeRunDependency('packs');
+      })();
+    }
   } else {
     ENV.TAGFORCE_ASSETS = '0';
   }

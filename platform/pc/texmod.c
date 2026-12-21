@@ -228,6 +228,27 @@ static void load_mod(const char *root, const char *name)
         }
     }
     fclose(f);
+    {   /* PPSSPP also finds a replacement by file name: <16 hex key><8 hex hash>.png (or .jpg) next to textures.ini */
+        DIR *d = opendir(dir);
+        struct dirent *e;
+
+        while (d && (e = readdir(d))) {
+            u64 key, hash;
+            size_t n = strlen(e->d_name);
+
+            if (n == 28 && (!strcasecmp(e->d_name + 24, ".png") || !strcasecmp(e->d_name + 24, ".jpg")) &&
+                hexval(e->d_name, 16, &key) && hexval(e->d_name + 16, 8, &hash)) {
+                int dup = 0, i;
+
+                for (i = n0; i < nreps && !dup; i++)
+                    dup = reps[i].key == key && reps[i].hash == (u32)hash;
+                if (!dup)
+                    add_rep(key, (u32)hash, nmods, join3(dir, "/", e->d_name));
+            }
+        }
+        if (d)
+            closedir(d);
+    }
     if (m->hash < 0) {
         fprintf(stderr, "texmod: %s: hash = quick is not supported, mod skipped\n", name);
         while (nreps > n0)
@@ -401,7 +422,7 @@ typedef struct { u64 key; u32 hash; int used; } Seen;
 static Seen *seen;
 static int ndump, dump_on = -1;
 static char *dump_dir;
-static struct { u64 key; u32 hash; int valid; } pend;
+static struct { u64 key; u32 hash; int valid; u32 fmt, w, h, bufw; } pend;
 
 static void hex(char *d, u64 v, int n)
 {
@@ -466,6 +487,7 @@ void texmod_dump_prepare(const u8 *p, u32 fmt, u32 w, u32 h, u32 bufw_reg, u32 l
         h = maxv < 272 ? 272 : maxv;
     pend.key = low;
     pend.hash = data_hash(&xx64, p, fmt, w, h, bufw);
+    pend.fmt = fmt; pend.w = w; pend.h = h; pend.bufw = bufw;
     pend.valid = 1;
 }
 
@@ -492,6 +514,8 @@ void texmod_dump_commit(const void *rgba, u32 w, u32 h)
     seen[slot].used = 1;
     seen[slot].key = pend.key;
     seen[slot].hash = pend.hash;
+    if (getenv("TAGFORCE_TEXMOD_LOG"))
+        fprintf(stderr, "texmod: dump %016llx%08x fmt %u %ux%u bufw %u\n", (unsigned long long)pend.key, pend.hash, pend.fmt, pend.w, pend.h, pend.bufw);
     hex(name, pend.key, 16);
     hex(name + 16, pend.hash, 8);
     name[24] = '.'; name[25] = 'p'; name[26] = 'n'; name[27] = 'g'; name[28] = 0;

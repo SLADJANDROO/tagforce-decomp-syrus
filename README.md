@@ -27,7 +27,7 @@ portable C with the game logic (duel engine, story, menus) separated from the PS
 5. [Native Linux build](#native-linux-build)
 6. [Controls, saves and options](#controls-saves-and-options)
 7. [Mods](#mods-native-linux-build)
-8. [Extracted assets and graphics patches](#extracted-assets-and-graphics-patches)
+8. [Textures: export and patches](#textures-export-and-patches)
 9. [Working on the decompilation](#working-on-the-decompilation)
 10. [Repository layout and documentation](#repository-layout-and-documentation)
 11. [Credits and legal](#credits-and-legal)
@@ -216,30 +216,31 @@ HD textures only show at a higher internal resolution: on a 1080p screen use
 `TAGFORCE_RENDER_SCALE=4 TAGFORCE_ROOT=extracted build/host/tagforce`. `TAGFORCE_TEXMOD_LOG=1` prints each replaced
 texture and the name of each one with no replacement (the name a new pack would use).
 
-## Extracted assets and graphics patches
+## Textures: export and patches
 
-The first time the game uses a texture, the port saves it as a PNG in `assets/textures/` (in the browser: in the
-page's storage, `/assets`). The file is named the way a [PPSSPP texture pack](https://www.ppsspp.org/docs/reference/texture-replacement/)
-names it and `assets/textures/textures.ini` lists them all, so that folder already is a texture mod. Files that exist
-are **never replaced**, so what you edit stays; set `TAGFORCE_ASSETS=0` to turn the extraction off, or
-`TAGFORCE_ASSETS=<folder>` to put it elsewhere.
+Texture patches are [PPSSPP texture packs](https://www.ppsspp.org/docs/reference/texture-replacement/): a `.zip` with
+a `textures.ini` and PNG files named by the hash of the texture they replace. The port finds a texture by that hash when
+the game loads it and shows yours instead, so the packs made for the emulator work as they are, and a patch only holds
+the textures it changes. Any size works (HD included); replacements are looked up at load time, nothing on the disc is
+modified.
 
-To patch the graphics: edit or redraw the PNGs (any size; keep the transparency), copy the folder (or only the files
-you changed, plus a `textures.ini` with their lines) into `mods/<name>/`, and start the game. In the browser use
-**Export textures** (a `.tar` of the extracted PNGs) and **import mod** (choose the folder with `textures.ini`), then
-reload the page.
+In the browser (and the desktop app) the **Textures** menu at the top of the page has:
 
-Textures appear as you play: the title screen first, then each menu, duel or story scene the first time it is shown.
-The movies work the same way on the native Linux build: the first time one plays, its H.264 video is copied
-(not re-encoded) to `assets/movies/<name>.mp4`; replace that file with a better video of the same length and the game
-plays it. The browser build still plays the movies from the disc.
+| Item | What it does |
+|---|---|
+| Export textures in use (.zip) | the textures the game has used so far, as a pack: PNG files plus `textures.ini`. Draw over the ones you want and keep only those in the zip: that is a patch |
+| Install patch (.zip) | installs a texture pack (also one made for PPSSPP); it is stored in the browser and lists below with an on/off switch and a remove button. Reload the page and pick the disc again to apply a change |
+| Extract all game images (.zip) | every image and movie of the disc (about 17,000 PNG and 47 `.h264` videos, 330 MB) named like the game's files, to look at and draw over. It does not replace anything by itself: to patch, redraw the image and export it under its hash name from the first item |
 
-To get every image at once instead of as you play, run `python3 tools/assets_export.py` (about 20 seconds, needs
-`ffmpeg` for the movies). It writes `assets/export/`: all GIM textures and card images as PNG (about 17,000 files,
-330 MB) in folders that mirror the disc, and each movie as an `.mp4` with the video copied. Files that exist are kept.
-These names are for finding and editing images; the game replaces textures by the hash-named files of
-`assets/textures` described above, so a redrawn image still has to be saved under the hash name of the texture it
-replaces (`TAGFORCE_TEXMOD_LOG=1` shows the name of each texture in use).
+The textures in use are saved the first time the game decodes each one, so they appear as you play (the title screen
+first, then each menu, duel or story scene); a file that already exists is never replaced. Patches are limited by the
+browser's memory (a pack of a few hundred MB is fine, the 1.5 GB HD pack is not); on the native Linux build use
+`mods/` as described above. Set `TAGFORCE_ASSETS=0` to turn the extraction off.
+
+On the native Linux build the same files are plain folders: `assets/textures` (textures in use) and `mods/<name>/` (a
+pack unzipped), and `python3 tools/assets_export.py` writes `assets/export` (every image, 20 seconds). The first time
+a movie plays there, its H.264 video is copied (not re-encoded) to `assets/movies/<name>.mp4`; replace it with a better
+video of the same length and the game plays it. The browser build still plays movies from the disc.
 
 The files are PNG, not AVIF or WebP: lossless, editable everywhere and fast to write while the game runs. Nothing here
 is smaller than the original; the point is that every graphic is an ordinary file you can replace.

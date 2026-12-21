@@ -74,6 +74,8 @@ def web():
     if r.returncode:
         sys.exit(r.stderr)
     shutil.copy(ROOT / "platform/web/index.html", out / "index.html")
+    for js in ("prepare.js", "textures.js"):
+        shutil.copy(ROOT / "platform/web" / js, out / js)
     game = ROOT / "build/wasmhost"
     for ext in ("js", "wasm", "data"):   # the game, when tools/wasm_link.py has built it
         if (game / f"tagforce.{ext}").exists():

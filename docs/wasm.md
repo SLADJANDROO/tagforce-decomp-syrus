@@ -154,3 +154,15 @@ Observado: PNGs RGBA válidos, 8 entradas mantidas após recarregar, mod importa
 Os PNGs são lidos com `open/read` + `png_image_begin_read_from_memory` porque o `fopen/fread` do libpng cai nos
 interpostos do jogo. Vídeos (só Linux, `mpeg.c`): `assets/movies/<nome>.mp4` = o H.264 do PMF copiado com `ffmpeg -c copy`
 na primeira exibição e nunca substituído; não há ganho de tamanho (92% do PMF) e o navegador ainda lê o PMF.
+
+### Menu Textures (patches = packs do PPSSPP)
+
+`platform/web/textures.js` + menu em `index.html`: "Install patch" lê um zip (deflate ou store, lazy por entrada), acha o
+`textures.ini` mais raso e grava a pasta dele em OPFS `tagforce-assets/packs/<nome>/`; `packs.json` guarda ordem e
+desligados. `pre.js` copia os ativos para `/mods/<nome>` (MEMFS) antes de iniciar e escreve `/mods/mods.txt` (o último
+instalado vence). "Export textures in use" empacota `/assets/textures` (IDBFS) num zip store; "Extract all game images"
+roda `prepare.js` (Worker; ISO9660 + EHP + GIM + CIP em JS, PNG sem perdas, filmes em `.h264`) e devolve um zip.
+`texmod.c` também aceita `<chave16><hash8>.png` na pasta sem linha no ini, como o PPSSPP.
+Testado: patch de 5 PNGs (só as modificadas + textures.ini) instalado por `TX.install`, página recarregada, o logo da
+Konami e o fundo apareceram azulados. Não resolvido: nomes de arquivo do disco -> hash (os atlas são usados em
+pedaços, então a impressão de um arquivo não é a de uma textura); packs de 1,5 GB não cabem na memória do navegador.

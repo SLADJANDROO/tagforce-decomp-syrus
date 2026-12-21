@@ -19,6 +19,12 @@
   .err { color: #eb5757; } .ok { color: #6fcf97; }
   table { border-collapse: collapse; margin-top: 14px; } td, th { padding: 2px 14px 2px 0; text-align: left; font-weight: normal; }
   th { color: #9aa0a6; }
+#menu { position: relative; }
+#texmenu summary { cursor: pointer; padding: 4px 10px; background: #222; border: 1px solid #444; border-radius: 4px; display: inline-block; }
+#texmenu .pop { position: absolute; z-index: 5; background: #181818; border: 1px solid #444; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 24em; }
+#texmenu .btn { cursor: pointer; padding: 4px 8px; border: 1px solid #555; border-radius: 3px; text-align: center; }
+#tx-list div { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+#tx-list span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -26,6 +32,16 @@
   <h1>Yu-Gi-Oh! GX Tag Force — WebAssembly</h1>
   <p class="sub">The decompiled C of the game, running in your browser. Pick your own disc image of the North American release
     (ULUS-10136); it is read locally and never uploaded.</p>
+  <div class="row" id="menu">
+    <details id="texmenu"><summary>Textures</summary>
+      <div class="pop">
+        <button id="tx-export" disabled title="Download the textures the game has used so far as a texture pack (PNG named by hash + textures.ini): edit them and install the zip back as a patch">Export textures in use (.zip)</button>
+        <button id="tx-extract" disabled title="Extract every image and movie of the disc (PNG, .h264) into a zip, named like the files of the game: a reference to see and draw over. Takes a while the first time">Extract all game images (.zip)</button>
+        <label class="btn" title="Install a texture patch: a PPSSPP texture pack (.zip with textures.ini and PNGs). Reload the page afterwards">Install patch (.zip)<input type="file" id="tx-install" accept=".zip" hidden></label>
+        <div id="tx-list"></div>
+      </div>
+    </details>
+  </div>
   <div class="row">
     <label>Disc image <input type="file" id="iso" accept=".iso,.ISO"></label>
     <span class="badge" id="status">waiting for a disc image</span>
@@ -35,8 +51,6 @@
     <button id="rec" disabled title="Download the inputs played so far; a recording replays the same run (same random seed, name and buttons)">Save recording</button>
     <label title="Pick a recording BEFORE choosing the disc image: the game then replays it"><input type="file" id="replay" accept=".json" style="width:7em">replay</label>
     <button id="report" disabled title="Download the log and the state of every game thread">Save report</button>
-    <button id="assets" disabled title="Download the textures extracted so far as one .tar (PNG + textures.ini): edit them and import the folder back as a mod">Export textures</button>
-    <label title="Import a texture mod: choose the folder with textures.ini and the PNGs (PPSSPP format). Reload the page after importing">import mod <input type="file" id="modin" webkitdirectory multiple style="width:7em"></label>
     <button id="memdump" disabled title="Download the whole game memory, gzipped (large)">Dump memory</button>
   </div>
   <!-- #canvas is handed to the game's video thread (OffscreenCanvas); the frames come back as bitmaps and are shown on #view -->
@@ -48,6 +62,7 @@
   </table>
   <pre id="log"></pre>
 </main>
+<script src="textures.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const status = t => $('status').textContent = t;
@@ -128,35 +143,6 @@ $('report').onclick = () => {
   setTimeout(() => download('tagforce-report.txt', new Blob([`${new Date().toISOString()}\n${navigator.userAgent}\n\n${$('log').innerText}\n`], { type: 'text/plain' })), 500);
 };
 // the wasm memory is one SharedArrayBuffer: copy it out in slices and gzip it (zero pages shrink to nothing)
-function tarOf(files) {   // files: [{path, data: Uint8Array}] -> Blob (ustar)
-  const parts = [], enc = new TextEncoder();
-  for (const f of files) {
-    const h = new Uint8Array(512), put = (o, str, n) => h.set(enc.encode(str).subarray(0, n), o);
-    put(0, f.path, 100); put(100, '0000644\0', 8); put(108, '0000000\0', 8); put(116, '0000000\0', 8);
-    put(124, f.data.length.toString(8).padStart(11, '0') + '\0', 12); put(136, '00000000000\0', 12);
-    put(156, '0', 1); put(257, 'ustar\0' + '00', 8);
-    h.fill(32, 148, 156);
-    put(148, h.reduce((a, b) => a + b, 0).toString(8).padStart(6, '0') + '\0 ', 8);
-    parts.push(h, f.data, new Uint8Array((512 - f.data.length % 512) % 512));
-  }
-  parts.push(new Uint8Array(1024));
-  return new Blob(parts, { type: 'application/x-tar' });
-}
-$('assets').onclick = () => {
-  const FS = Module.FS, out = [], dir = '/assets/textures';
-  FS.readdir(dir).forEach((n) => { if (n !== '.' && n !== '..' && !n.endsWith('.tmp')) out.push({ path: 'textures/' + n, data: FS.readFile(dir + '/' + n) }); });
-  download('tagforce-textures.tar', tarOf(out));
-};
-$('modin').onchange = async () => {
-  const FS = Module.FS, files = [...$('modin').files];
-  const mk = (d) => { let p = ''; d.split('/').filter(Boolean).forEach((c) => { p += '/' + c; try { FS.mkdir(p); } catch (e) {} }); };
-  for (const f of files) {
-    const rel = f.webkitRelativePath || f.name, dst = '/mods/' + rel;   // <folder>/textures.ini, <folder>/<hash>.png
-    mk(dst.slice(0, dst.lastIndexOf('/')));
-    FS.writeFile(dst, new Uint8Array(await f.arrayBuffer()));
-  }
-  FS.syncfs(false, () => status('mod imported: reload the page and pick the disc again'));
-};
 $('memdump').onclick = async () => {
   const mem = Module.HEAPU8, step = 32 << 20;
   log(`dumping ${mem.length >> 20} MB...`);
@@ -180,7 +166,7 @@ function start(file) {
     webReplay: replay,
     print: t => log(t),
     printErr: t => log(t, /error|abort|fail|unreachable/i.test(t) ? 'err' : ''),
-    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('assets').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) { Module._web_set_speed(+localStorage.tfSpeed); Module.webAudioSpeed = +localStorage.tfSpeed; } if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
+    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('tx-export').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) { Module._web_set_speed(+localStorage.tfSpeed); Module.webAudioSpeed = +localStorage.tfSpeed; } if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
     onAbort: w => { status('aborted'); log('abort: ' + w, 'err'); },
     // called by web_disc.c on the first read, with the address of its request; the memory is shared, so the buffer is the game's
     // ?env=NAME=VALUE,NAME=VALUE passes debugging variables (TAGFORCE_*) to the game
@@ -196,6 +182,55 @@ function start(file) {
   s.onerror = () => { status('missing'); log(s.src + ' not found: run make wasm-web after tools/wasm_link.py.', 'err'); };
   document.body.append(s);
 }
+
+// ---- Textures menu (platform/web/textures.js) ----
+const txStatus = (t) => { status(t); log(t); };
+async function txRender() {
+  const m = await TX.meta(), box = $('tx-list');
+  box.replaceChildren();
+  if (!m.order.length) { box.textContent = 'no patches installed'; return; }
+  for (const name of m.order) {
+    const row = document.createElement('div'), cb = document.createElement('input'), nm = document.createElement('span'), rm = document.createElement('button');
+    cb.type = 'checkbox'; cb.checked = !m.disabled.includes(name);
+    cb.onchange = async () => { await TX.setEnabled(name, cb.checked); log(`patch ${name} ${cb.checked ? 'enabled' : 'disabled'}: reload the page`); };
+    nm.textContent = name; rm.textContent = 'remove';
+    rm.onclick = async () => { await TX.remove(name); log(`patch ${name} removed: reload the page`); txRender(); };
+    row.append(cb, nm, rm); box.append(row);
+  }
+}
+$('tx-install').onchange = async () => {
+  const f = $('tx-install').files[0];
+  $('tx-install').value = '';
+  if (!f) return;
+  try {
+    const r = await TX.install(f, (n, t) => status(`installing patch ${n}/${t}`));
+    log(`patch ${r.name} installed (${r.files} files). Reload the page and pick the disc again to use it`);
+    status('patch installed: reload the page');
+  } catch (e) { log('patch not installed: ' + e.message, 'err'); }
+  txRender();
+};
+$('tx-export').onclick = () => {   // the textures the game wrote so far (/assets/textures in the game's file system) as a pack
+  const FS = Module.FS, dir = '/assets/textures', out = [];
+  FS.readdir(dir).forEach((n) => { if (n !== '.' && n !== '..' && !n.endsWith('.tmp')) out.push({ path: n, data: FS.readFile(dir + '/' + n) }); });
+  download('tagforce-textures-in-use.zip', TX.zipBuild(out));
+  log(`textures exported: ${out.length - 1} images; draw over them and install the zip as a patch`);
+};
+let isoFile = null;
+$('tx-extract').onclick = () => {   // every image and movie of the disc, named like the game's files (platform/web/prepare.js)
+  if (!isoFile || !(navigator.storage && navigator.storage.getDirectory)) return;
+  const w = new Worker('prepare.js');
+  $('tx-extract').disabled = true;
+  w.onmessage = (e) => {
+    const d = e.data;
+    if (d.progress) status(`extracting game images ${d.progress}/${d.total} files, ${d.written} written`);
+    else if (d.done) { log(d.already ? 'game images already extracted' : `game images extracted: ${d.written} files`); status('packing the zip'); w.postMessage({ zip: true }); }
+    else if (d.zipProgress) status(`packing ${d.zipProgress}/${d.total}`);
+    else if (d.zip) { download('tagforce-game-images.zip', d.zip); log(`game images zip: ${d.files} files, ${(d.zip.size / 1e6).toFixed(0)} MB`); $('tx-extract').disabled = false; w.terminate(); status('running'); }
+    else if (d.error) { log('extraction failed: ' + d.error, 'err'); $('tx-extract').disabled = false; w.terminate(); }
+  };
+  w.postMessage({ iso: isoFile });
+};
+txRender();
 
 let replay = null;
 $('replay').onchange = async () => {
@@ -214,6 +249,8 @@ $('iso').onchange = () => {
   const f = $('iso').files[0];
   if (!f) return;
   if (f.size < 600e6 || f.size > 800e6) log(`warning: ${f.name} is ${(f.size / 1e6).toFixed(0)} MB; the supported disc is 701.7 MB`, 'err');
+  isoFile = f;
+  $('tx-extract').disabled = false;
   start(f);
 };
 </script>
