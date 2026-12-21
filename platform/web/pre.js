@@ -9,19 +9,25 @@ if (typeof document !== 'undefined') {
     var ctx, rings = [], i32, s16, RF = 8192;
     Module.webAudioStats = { calls: 0, frames: 0, peak: 0 };
     function mix(e) {
-      var L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length, k, j, p, rd, wr, m, at;
+      var L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length, k, j, p, rd, wr, m, at, c, sp = Module.webAudioSpeed || 1;
       L.fill(0); R.fill(0); Module.webAudioStats.calls++;
       for (j = rings.length - 1; j >= 0; j--) {
         p = rings[j];
         if (!Atomics.load(i32, (p >> 2) + 2)) { rings.splice(j, 1); continue; }
         rd = Atomics.load(i32, p >> 2) >>> 0; wr = Atomics.load(i32, (p >> 2) + 1) >>> 0;
-        m = Math.min((wr - rd) >>> 0, n);
+        // fast-forward: the game runs `sp` times faster, so it produces `sp` times the samples per second; each output
+        // sample averages `sp` consecutive ones (the music plays at `sp` times the pitch, in step with the game)
+        m = Math.min(Math.floor(((wr - rd) >>> 0) / sp), n);
         for (k = 0; k < m; k++) {
-          at = ((rd + k) & (RF - 1)) * 2 + ((p + 16) >> 1);
-          L[k] += s16[at] / 32768; R[k] += s16[at + 1] / 32768;
-          if (Math.abs(s16[at]) > Module.webAudioStats.peak) Module.webAudioStats.peak = Math.abs(s16[at]);
+          var sl = 0, sr = 0;
+          for (c = 0; c < sp; c++) {
+            at = ((rd + k * sp + c) & (RF - 1)) * 2 + ((p + 16) >> 1);
+            sl += s16[at]; sr += s16[at + 1];
+          }
+          L[k] += sl / sp / 32768; R[k] += sr / sp / 32768;
+          if (Math.abs(sl / sp) > Module.webAudioStats.peak) Module.webAudioStats.peak = Math.abs(sl / sp);
         }
-        Atomics.store(i32, p >> 2, (rd + m) | 0); Module.webAudioStats.frames += m;
+        Atomics.store(i32, p >> 2, (rd + m * sp) | 0); Module.webAudioStats.frames += m; (Module.webAudioStats.ring = Module.webAudioStats.ring || {})[p] = (Module.webAudioStats.ring[p] || 0) + m;
       }
     }
     Module.webAudioAdd = function (p) {

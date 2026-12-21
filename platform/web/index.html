@@ -30,7 +30,7 @@
     <label>Disc image <input type="file" id="iso" accept=".iso,.ISO"></label>
     <span class="badge" id="status">waiting for a disc image</span>
     <button id="fs" disabled>Fullscreen</button>
-    <label title="Run the game faster (fast-forward); audio is not kept in sync">speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
+    <label title="Run the game faster (fast-forward); music and sounds speed up with it">speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
     <label title="Show whole dialogs at once instead of letter by letter (forces the game's fastest text speed)"><input type="checkbox" id="instant"> instant text</label>
     <button id="rec" disabled title="Download the inputs played so far; a recording replays the same run (same random seed, name and buttons)">Save recording</button>
     <label title="Pick a recording BEFORE choosing the disc image: the game then replays it"><input type="file" id="replay" accept=".json" style="width:7em">replay</label>
@@ -112,6 +112,7 @@ function download(name, blob) {
 }
 $('speed').onchange = () => {
   localStorage.tfSpeed = $('speed').value;
+  if (window.Module) Module.webAudioSpeed = +$('speed').value;
   if (window.Module && Module._web_set_speed) Module._web_set_speed(+$('speed').value);
 };
 if (localStorage.tfSpeed) $('speed').value = localStorage.tfSpeed;
@@ -148,7 +149,7 @@ function start(file) {
     webReplay: replay,
     print: t => log(t),
     printErr: t => log(t, /error|abort|fail|unreachable/i.test(t) ? 'err' : ''),
-    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) Module._web_set_speed(+localStorage.tfSpeed); if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
+    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) { Module._web_set_speed(+localStorage.tfSpeed); Module.webAudioSpeed = +localStorage.tfSpeed; } if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
     onAbort: w => { status('aborted'); log('abort: ' + w, 'err'); },
     // called by web_disc.c on the first read, with the address of its request; the memory is shared, so the buffer is the game's
     // ?env=NAME=VALUE,NAME=VALUE passes debugging variables (TAGFORCE_*) to the game

@@ -27,7 +27,7 @@ from wasm_obj import WasmObj  # noqa: E402
 EMSDK = os.environ.get("EMSDK", os.path.expanduser("~/opt/emsdk"))
 EMCC = os.path.join(EMSDK, "upstream/emscripten/emcc")
 OUT = "build/wasmhost"
-CFLAGS = ["-pthread", "-std=gnu89", "-w", "-O0", "-DNON_MATCHING", "-Wno-error", "-Wno-incompatible-function-pointer-types",
+CFLAGS = ["-pthread", "-std=gnu89", "-w", os.environ.get("WASM_OPT", "-O0"), "-DNON_MATCHING", "-Wno-error", "-Wno-incompatible-function-pointer-types",
           "-Wno-int-conversion", "-Wno-incompatible-pointer-types", "-Iinclude"]
 WASM_INTERNAL = {"__stack_pointer", "__memory_base", "__table_base", "__indirect_function_table", "__heap_base",
                  "__data_end", "__tls_base", "__wasm_call_ctors"}

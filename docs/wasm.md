@@ -114,3 +114,18 @@ link, `build/wasmhost/cranges.json`, relink automático na primeira vez). Sem is
   `build/wasmhost/retyped_void.txt` lista os casos.
 - Verificação do ramo PSP: o fonte pré-processado com `-D__MWERKS__` dos arquivos `src/` alterados é idêntico ao do
   HEAD (as mudanças ficam em `#ifndef __MWERKS__`); `make check-all` precisa do toolchain (`tools/setup_toolchain.sh`).
+
+## Áudio em velocidade 2x/4x/8x
+
+O seletor de velocidade acelera só o relógio de vblank (`host_set_speed`); a saída de áudio continua ligada ao tempo real
+pelo anel (`web_audio.c`). Para a música e os sons acompanharem o jogo, o mixer de `platform/web/pre.js` consome `sp`
+quadros do anel por amostra de saída (média de `sp` amostras, o som sobe `sp` vezes de tom, como num avanço rápido) e
+`index.html` informa a velocidade em `Module.webAudioSpeed`. Medido a 2x: o anel da música entrega os 44,1 kHz
+inteiros; o segundo anel (efeitos) entrega ~60% e fica em silêncio nos vazios. O produtor é uma thread do jogo no
+escalonador cooperativo, que a 2x disputa tempo com o loop principal (código em `-O0`).
+
+## Otimização do código do jogo
+
+`WASM_OPT=-O1 python3 tools/wasm_link.py` recompila o código do jogo com outra flag (padrão `-O0`). Com `-O1` o link
+falha (`undefined symbol: duel_088A8B94` em `libduel_eng/effects_088AF390.o`): o clang elimina/inlina símbolos
+`static` que os módulos referenciam pelo nome. Enquanto isso não for tratado, o padrão continua `-O0`.
