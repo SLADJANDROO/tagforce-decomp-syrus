@@ -100,13 +100,15 @@ make wasm-serve
 Open <http://localhost:8000/index.html>, choose your ISO in the page and play. The disc is read in place; nothing
 is uploaded anywhere. Without `tools/wasm_ffmpeg.sh` the game still runs, but music and movies are silent.
 
-The page has these extras for playing and testing:
+Drop the ISO anywhere on the page or choose it with the button. The page follows your system's light or dark theme and has
+these extras for playing and testing:
 
 | Control | What it does |
 |---|---|
 | speed (1x, 2x, 4x, 8x) | fast-forward; music and sounds speed up with the game. Remembered between visits |
 | instant text | shows whole dialogs at once instead of letter by letter |
-| Save report / Dump memory | diagnostics to attach to an issue |
+| Tools menu: Save report, Dump memory | diagnostics to attach to an issue |
+| Fullscreen | the game screen alone |
 
 Notes:
 
@@ -227,9 +229,9 @@ In the browser (and the desktop app) the **Textures** menu at the top of the pag
 
 | Item | What it does |
 |---|---|
-| Export textures in use (.zip) | the textures the game has used so far, as a pack: PNG files plus `textures.ini`. Draw over the ones you want and keep only those in the zip: that is a patch |
-| Install patch (.zip) | installs a texture pack (also one made for PPSSPP); it is stored in the browser and lists below with an on/off switch and a remove button. Reload the page and pick the disc again to apply a change |
-| Extract all game images (.zip) | every image and movie of the disc (about 17,000 PNG and 47 `.h264` videos, 330 MB) named like the game's files, to look at and draw over. It does not replace anything by itself: to patch, redraw the image and export it under its hash name from the first item |
+| Export textures in use | the textures the game has used so far, as a pack: PNG files plus `textures.ini`. Draw over the ones you want and keep only those in the zip: that is a patch |
+| Install patch… | installs a texture pack (also one made for PPSSPP); it is stored in the browser and lists below with an on/off switch and a remove button. Reload the page and pick the disc again to apply a change |
+| Extract all game images | every image and movie of the disc (about 17,000 PNG and 47 `.h264` videos, 330 MB) named like the game's files, to look at and draw over. It does not replace anything by itself: to patch, redraw the image and export it under its hash name from the first item |
 
 The textures in use are saved the first time the game decodes each one, so they appear as you play (the title screen
 first, then each menu, duel or story scene); a file that already exists is never replaced. Patches are limited by the

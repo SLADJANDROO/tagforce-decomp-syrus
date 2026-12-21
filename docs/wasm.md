@@ -136,8 +136,7 @@ falha (`undefined symbol: duel_088A8B94` em `libduel_eng/effects_088AF390.o`): o
   ~48%/33%, o que soava como "a scatti". A causa provável é o escalonador cooperativo (`kernel.c`): a thread principal
   quase não bloqueia em velocidades altas e a thread de áudio tem pouco tempo. Por isso o mixer limita o consumo a 2x
   (`Math.min(speed, 2)` em `pre.js`): suave, mas fora de sincronia acima de 2x.
-- Medições: `web_frames`, `web_pad_polls`, `web_ge_ms`, `web_present_ms` (exportadas) dão quadros apresentados, leituras
-  do pad e tempo em `sceDisplaySetFrameBuf`.
+- Medições: `web_frames` e `web_pad_polls` (exportadas) dão quadros apresentados e leituras do pad.
 
 ## Texturas extraídas (patches gráficos)
 
@@ -162,3 +161,16 @@ roda `prepare.js` (Worker; ISO9660 + EHP + GIM + CIP em JS, PNG sem perdas, film
 Testado: patch de 5 PNGs (só as modificadas + textures.ini) instalado por `TX.install`, página recarregada, o logo da
 Konami e o fundo apareceram azulados. Não resolvido: nomes de arquivo do disco -> hash (os atlas são usados em
 pedaços, então a impressão de um arquivo não é a de uma textura); packs de 1,5 GB não cabem na memória do navegador.
+
+## A página (platform/web/index.html + ui/)
+
+A página é só uma casca (cabeçalho, tela do jogo, controles rápidos, legenda das teclas, console). `ui/core.js` desenha
+os menus, os controles rápidos e a legenda a partir do que `ui/features/*.js` registra com `TF.add({...})`; `tools/wasm_build.py`
+copia `ui/` para `build/web/ui` e escreve `ui/manifest.json` (primeiro `lib/*.js`, depois `features/*.js` por nome), então
+**um arquivo novo em `ui/features/` aparece sozinho** na página (nada mais a editar). Campos de uma feature: `id`, `group`
+(vira um menu no topo), `section`, `quick` (também nos controles abaixo da tela), `kind` (`button`, `toggle`, `select`,
+`file`, `panel`), `needs` (`running` ou `disc`: o item fica desabilitado até lá), `order`, `label`, `hint`, `icon`, e
+`run()` / `set(v)` / `onFiles(files)` / `render(box)`. Eventos: `TF.on('running'|'phase'|'change'|'ready', fn)`;
+`TF.get/set` guardam preferências em localStorage; `TF.log`, `TF.status`, `TF.download`, `TF.addKey` completam a API.
+Visual (tendências de 2026): tokens `oklch` com `light-dark()` (segue o tema do sistema), barra superior em vidro com
+`backdrop-filter`, menus com a API nativa `popover`, container queries na legenda, sem bibliotecas.

@@ -37,7 +37,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-long long host_now_us(void);
 int host_speed(void);
 
 typedef unsigned int u32;
@@ -1378,8 +1377,6 @@ static void run(void)
     }
 }
 
-long long ge_run_us, ge_present_us;   /* profiling (web_host.c) */
-
 static int enqueue(const void *list, void *stall, int cbid, int head)
 {
     int i;
@@ -1402,11 +1399,7 @@ static int enqueue(const void *list, void *stall, int cbid, int head)
         queue[nq] = i;
     }
     nq++;
-    {
-        long long t0 = host_now_us();
-        run();
-        ge_run_us += host_now_us() - t0;
-    }
+    run();
     return i;
 }
 
@@ -1540,12 +1533,10 @@ static void display_frame(void *data)
 int sceDisplaySetFrameBuf(void *top, int bufw, int fmt, int sync)
 {
     HostFrame frame = { top, bufw, fmt };
-    long long t0 = host_now_us();
 #ifdef HOST_SDL_VIDEO
     host_video_call(display_frame, &frame);
 #else
     display_frame(&frame);
 #endif
-    ge_present_us += host_now_us() - t0;
     return 0;
 }

@@ -134,7 +134,7 @@ wasm-browser: wasm-web
 # desktop app (platform/desktop/README.md): the web build in Electron; installers for the current OS
 desktop: wasm-web
 	@rm -rf platform/desktop/web && mkdir -p platform/desktop/web
-	@cp build/web/index.html build/web/prepare.js build/web/textures.js build/web/tagforce.* platform/desktop/web/
+	@cp -r build/web/index.html build/web/prepare.js build/web/ui build/web/tagforce.* platform/desktop/web/
 	@cd platform/desktop && npm install --no-audit --no-fund
 desktop-run: desktop
 	@cd platform/desktop && npx electron .

@@ -10,6 +10,7 @@
 
 Sanity check: `check` must end with "0 failed"; `web` runs the probe under node and must print "layout checks: OK".
 """
+import json
 import concurrent.futures as cf
 import os
 import shutil
@@ -74,8 +75,14 @@ def web():
     if r.returncode:
         sys.exit(r.stderr)
     shutil.copy(ROOT / "platform/web/index.html", out / "index.html")
-    for js in ("prepare.js", "textures.js"):
-        shutil.copy(ROOT / "platform/web" / js, out / js)
+    shutil.copy(ROOT / "platform/web/prepare.js", out / "prepare.js")
+    # the page's UI: ui/ is copied whole and ui/manifest.json lists its scripts (lib/ first, then features/ by name), so a
+    # new file in ui/features/ shows up in the page without touching anything else
+    ui = out / "ui"
+    shutil.rmtree(ui, ignore_errors=True)
+    shutil.copytree(ROOT / "platform/web/ui", ui)
+    scripts = [f"ui/{d}/{p.name}" for d in ("lib", "features") for p in sorted((ui / d).glob("*.js"))]
+    (ui / "manifest.json").write_text(json.dumps({"scripts": scripts}, indent=1) + "\n")
     game = ROOT / "build/wasmhost"
     for ext in ("js", "wasm", "data"):   # the game, when tools/wasm_link.py has built it
         if (game / f"tagforce.{ext}").exists():

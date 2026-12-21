@@ -1,7 +1,6 @@
-// The "Textures" menu of the page. Texture patches are PPSSPP texture packs (a .zip with textures.ini and PNGs named by
-// the hash of the texture, the format platform/pc/texmod.c reads), so the packs made for the emulator install as they
-// are. Installed packs live in the browser's private file system (OPFS, tagforce-assets/packs/<name>/...) and are copied
-// into the game's /mods when it starts (pre.js). Everything is local: nothing is uploaded.
+// Texture packs: zip reading/writing and the packs installed in the browser (OPFS). The texture patches are PPSSPP texture
+// packs (a .zip with textures.ini and PNGs named by the hash of the texture, the format platform/pc/texmod.c reads), so the
+// packs made for the emulator install as they are. Installed packs are copied into the game's /mods when it starts (pre.js).
 'use strict';
 const TX = (() => {
   const enc = new TextEncoder(), dec = new TextDecoder();
