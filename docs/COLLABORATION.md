@@ -27,8 +27,9 @@ claude                       # log in to Claude Code
 
 The [progress page](https://syruskyury.github.io/tagforce-decomp/) has the prompt with a *Copy* button, and one for each
 part that is ready. The agent then proposes a part, opens the claim, works in its own worktree and opens the pull
-request. Your disc is not needed unless the part asks for runtime evidence; then put the ISO in the repository folder
-(it is gitignored) and follow [Running the game from the container](#running-the-game-from-the-container).
+request. Your disc is not needed unless the part asks for runtime evidence. Then **put your ISO in the repository folder**
+(`*.iso` is gitignored and `.dockerignore` keeps it out of the image), run `python3 tools/prepare_disc.py <file>.iso`
+inside the container, and follow [Running the game from the container](#running-the-game-from-the-container).
 
 Without Docker you can still work on parts that only read and write text and portable code (see below), with `git` and
 Python 3.10+ (`py -3` or `python` where this guide says `python3`).
@@ -106,6 +107,37 @@ window and is not meant for the container; use the browser build. A Windows `.ex
 system (the desktop app builds per OS); the container covers the Linux tools. On Linux put your user ids in `.env`
 (`UID=1000`, `GID=1000`) so the files keep your ownership. VS Code: "Reopen in Container" uses `.devcontainer/`.
 The image is Linux x86_64; Apple Silicon runs it under emulation (slow, but it works).
+
+## Looking at the running game (for agents)
+
+An agent can start the browser build, load the disc, press keys, evaluate JavaScript and take screenshots, which is how
+a behavior is checked against the real game instead of guessed. Two ways, the first is the default:
+
+**Headless, inside the container** (nothing to open, no GPU needed):
+
+```sh
+python3 tools/prepare_disc.py game.iso                       # once: extracted/ and build/elf/ (the ISO is in the repo folder)
+python3 tools/wasm_link.py && make wasm-web                  # once per change of the C code
+python3 tools/wasm_drive.py --settle 40 --shot title.png --logs   # first *.iso of the folder, waits for "running", then 40 s to draw, screenshot
+python3 tools/wasm_drive.py --keys KeyZ,KeyZ,Enter --eval "Module._web_frames()" --shot after.png
+```
+
+`tools/wasm_drive.py` starts the page server itself, hands the ISO to the page's file picker (as a person would),
+waits until the status says *running* (the screen is still black then: `--settle` gives it time to draw, 40 s reaches the intro movie under software GL), presses the keys in order (`KeyZ` confirm, `KeyX` cancel, `Enter` start, arrows),
+runs the JavaScript you give it in the page (the game's exports are on `Module`: `_web_frames()`, `_web_pad_polls()`,
+`_web_set_speed(n)`, `_web_set_text_instant(0|1)`), and prints one line for each step. It renders with software GL, so
+the game runs at a fraction of its speed: wait for states, not for seconds, and read the screenshot yourself. Look at the
+PNG, do not describe it from memory. The menus of the page also give you *Tools → Save report* and *Dump memory*.
+
+**Your own Chrome, driven from outside** (agent on the host, not in the container): `make wasm-browser` opens Chrome with
+remote debugging on port 9222 and the page loaded; then `python3 tools/wasm_drive.py --cdp http://127.0.0.1:9222 ...`
+attaches to it, or use any DevTools Protocol client. A person can play in that window while the agent watches, which is
+the way to hand over a game state ("I am at the tutorial duel, take over"). The container cannot reach a Chrome on the
+host's loopback without `--network host` (Linux only), so use the headless way there.
+
+Rules: use your own disc only, keep screenshots, traces and dumps out of the repository (`/Heap-*`, `tagforce-*` are
+ignored; do not attach images of the game to a pull request), and say in the handoff what you saw and what you only
+inferred.
 
 ## Progress page
 

@@ -26,6 +26,11 @@ ENV EMSDK=/opt/emsdk \
 # every shell sees emcc and the pspdev tools once tools/setup_toolchain.sh has run
 RUN printf '%s\n' '. /opt/emsdk/emsdk_env.sh >/dev/null 2>&1' 'export PATH="$PSPDEV/bin:$PATH"' > /etc/profile.d/tagforce.sh \
     && printf '%s\n' '[ -f /etc/profile.d/tagforce.sh ] && . /etc/profile.d/tagforce.sh' >> /etc/bash.bashrc
-RUN mkdir -m 777 /tmp/home
+# python tools: pycdlib reads the disc image; playwright + Chromium let an agent look at the running game (tools/wasm_drive.py)
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw
+RUN pip3 install --break-system-packages pycdlib playwright \
+    && playwright install --with-deps chromium \
+    && chmod -R a+rX /opt/pw && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /tmp/home && chmod 777 /tmp/home
 WORKDIR /work
 CMD ["bash", "-l"]

@@ -55,7 +55,8 @@ for p in extracted/PSP_GAME/USRDIR/gmodule/*.prx; do
 done
 ```
 
-`extracted/`, `build/` and every `*.iso` are gitignored. Never commit them.
+`extracted/`, `build/` and every `*.iso` are gitignored. Never commit them. The same in one command (on any OS, where
+`pycdlib` is installed): `python3 tools/prepare_disc.py /path/to/your-disc.iso`.
 
 **On Windows or macOS** use the Docker image that holds every tool (`docker compose run --rm dev`, see
 [docs/COLLABORATION.md](docs/COLLABORATION.md#quick-start-install-docker-then-paste-a-prompt)), or WSL2; the commands below
@@ -100,6 +101,26 @@ The same page in an Electron window: no browser, server or headers to manage. Ne
 make desktop-run     # builds the page, installs Electron, opens the window
 make desktop-dist    # installer for the OS you are on, in platform/desktop/dist
 ```
+
+### Building the Windows app
+
+Two stages, because the page is built with Linux tools and the installer with Windows ones. You need Docker Desktop,
+Git and Node.js 18+ (LTS). Your disc image goes in the repository folder.
+
+```powershell
+git clone https://github.com/SyrusKyury/tagforce-decomp.git; cd tagforce-decomp
+# put your-disc.iso here, then stage 1: build the page in the container
+docker compose run --rm dev bash -lc "python3 tools/prepare_disc.py your-disc.iso && tools/wasm_ffmpeg.sh && python3 tools/wasm_link.py && make wasm-web"
+# stage 2: the installer, on Windows
+cd platform\desktop
+npm install
+npm run dist:win        # NSIS installer and portable .exe in platform\desktop\dist
+```
+
+`npm run dist:win` first copies `build\web` into `platform\desktop\web` (`copy-web.js`, plain Node). If
+electron-builder stops with "Cannot create symbolic link", turn on Windows Developer Mode (or run the terminal as
+administrator) and run it again. This path is untested on Windows so far; fix what you find and send a pull request.
+The macOS installer is built the same way with `npm run dist:mac` on a Mac, Linux with `npm run dist:linux`.
 
 Installers: `.exe` (NSIS and portable) on Windows, `.AppImage` and `.deb` on Linux, `.dmg` and `.zip` on macOS. Each OS
 builds its own. **Do not publish the result.** Details: [platform/desktop/README.md](platform/desktop/README.md).

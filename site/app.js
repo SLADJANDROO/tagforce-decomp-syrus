@@ -50,6 +50,7 @@ Hard rules:
 - Say what you observed in the repository, what you inferred and what you do not know. Never turn "not run" into a pass.
 - Work only in an isolated git worktree for the part I claim. Do not edit AGENTS.md or docs/duel-engine/BACKLOG.csv or SUBTASKS.csv.
 - Never merge, and never push to main. Open a pull request from my fork and stop there.
+- My disc image (an *.iso) is in the repository folder; it is gitignored and must stay out of every commit and screenshot. To see the real game, use tools/prepare_disc.py and tools/wasm_drive.py as docs/COLLABORATION.md ("Looking at the running game") explains.
 - I run you inside the project's Docker container (\`docker compose run --rm dev\`), where python3, git, gh and every build tool exist. If \`python3 tools/collab.py\` is not available, tell me to start the container and wait.`;
 }
 
