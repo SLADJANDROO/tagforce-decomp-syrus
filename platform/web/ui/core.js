@@ -22,8 +22,7 @@ const TF = window.TF = {
     const box = $('log'), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
     box.append(s);
     if (stick) box.scrollTop = box.scrollHeight;
-    $('lastline').textContent = String(t).slice(0, 120);
-    if (cls === 'err') $('console').open = true;
+    if (cls === 'err') $('console').hidden = false;
   },
   download(name, blob) {
     const a = document.createElement('a');
@@ -48,6 +47,7 @@ const ICONS = {
   import: 'M12 4v11m0 0-4-4m4 4 4-4M5 19h14',
   export: 'M12 15V4m0 0L8 8m4-4 4 4M5 19h14',
   images: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 16l4.5-4.5L13 16l3-3 4 4M15.5 8.5h.01',
+  console: 'M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4',
   report: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5',
   memory: 'M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4',
 };
@@ -281,4 +281,24 @@ if (navigator.userAgentData) document.documentElement.classList.add('lg');
     reveal([top && 'top', bottom && 'bottom'].filter(Boolean).join(' '));
   });
   stage.addEventListener('pointerleave', () => reveal(''));
+}
+
+// Console window: toggled from the Tools menu, dragged by its title bar, kept inside the stage.
+{
+  const win = $('console'), head = $('console-head'), stage = $('stage');
+  TF.console = (open) => { win.hidden = open === undefined ? !win.hidden : !open; TF.emit('change'); if (!win.hidden) { const b = $('log'); b.scrollTop = b.scrollHeight; } };
+  TF.consoleOpen = () => !win.hidden;
+  $('console-close').onclick = () => TF.console(false);
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    const s = stage.getBoundingClientRect(), w = win.getBoundingClientRect(), dx = e.clientX - w.left, dy = e.clientY - w.top;
+    head.setPointerCapture(e.pointerId);
+    const move = (m) => {
+      win.style.left = Math.max(0, Math.min(s.width - 80, m.clientX - s.left - dx)) + 'px';
+      win.style.top = Math.max(0, Math.min(s.height - 40, m.clientY - s.top - dy)) + 'px';
+      win.style.right = win.style.bottom = 'auto';
+    };
+    const up = () => { head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); };
+    head.addEventListener('pointermove', move); head.addEventListener('pointerup', up);
+  });
 }

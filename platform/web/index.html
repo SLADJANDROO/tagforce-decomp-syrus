@@ -42,13 +42,16 @@
       </div>
     </div>
 
+    <!-- the console: a floating window opened from Tools > Console; drag it by its title, resize from the corner -->
+    <aside class="win glass" id="console" role="dialog" aria-label="Console" hidden>
+      <header id="console-head"><span>Console</span><button id="console-close" aria-label="Close console" title="Close">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+      <pre id="log"></pre>
+    </aside>
+
     <div class="quick glass" id="quick" aria-label="Quick controls"></div>
   </section>
 
-  <details class="console glass" id="console">
-    <summary><span>Console</span><span id="lastline" class="muted"></span></summary>
-    <pre id="log"></pre>
-  </details>
 </main>
 
 <script src="ui/core.js"></script>

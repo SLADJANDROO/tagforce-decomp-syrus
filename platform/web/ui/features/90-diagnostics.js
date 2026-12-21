@@ -1,3 +1,5 @@
+TF.add({ id: 'console', group: 'Tools', kind: 'button', order: 5, icon: 'console', label: 'Console', hint: 'Show the game\'s log in a window you can move',
+  run() { TF.console(); } });
 // Tools for bug reports: the log with the state of every game thread, and the whole game memory.
 TF.add({ id: 'report', group: 'Tools', kind: 'button', order: 10, icon: 'report', label: 'Save report', needs: 'running',
   hint: 'The log and the state of every game thread, as a text file',
