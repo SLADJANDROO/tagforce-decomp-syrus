@@ -1,0 +1,15 @@
+# Rituale: nessun materiale Fusione, nessun costo/procedura in TOML.
+# Le eventuali procedure complesse stanno in effect.prx.
+schema_version = 2
+id = 4664
+name = "Example Ritual Monster"
+description = "Ritual example with dynamic summon behavior in native code."
+password = "22222225"
+
+[properties]
+kind = "ritual"
+attribute = "dark"
+type = "dragon"
+level = 8
+atk = 2800
+def = 2000

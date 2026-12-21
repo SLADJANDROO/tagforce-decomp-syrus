@@ -1,0 +1,11 @@
+# Optional variant of the existing reserved metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Mass Spell Trap Demo"
+description = "Destroy all Spells and Traps on the field, except this resolving card."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"

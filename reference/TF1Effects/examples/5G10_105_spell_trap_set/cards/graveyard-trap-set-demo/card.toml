@@ -1,0 +1,11 @@
+# Optional variant of the existing reserved metadata-only demo slot.
+schema_version = 2
+id = 4665
+name = "Graveyard Trap Set Demo"
+description = "Set 1 Trap from your Graveyard."
+password = "22222223"
+restriction = "unlimited"
+
+[properties]
+kind = "spell"
+icon = "normal"

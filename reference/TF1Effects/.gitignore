@@ -1,0 +1,12 @@
+/originals/
+/build/
+/release/
+/vendor/
+/research/
+/src/new_cards/generated/
+__pycache__/
+*.iso
+*.prx
+*.elf
+*.gim
+*.bin

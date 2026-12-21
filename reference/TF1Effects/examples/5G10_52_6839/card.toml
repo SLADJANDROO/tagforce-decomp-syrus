@@ -1,0 +1,18 @@
+# 5G10.52 Flip-only check: copy into cards/6839/ and add your GIMs.
+schema_version = 2
+id = 6839
+name = "Flip Summon Trigger Probe 6839"
+description = "When this card is Flip Summoned: gain 700 Life Points. Experimental."
+password = "28316839"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "effect"
+attribute = "light"
+type = "warrior"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1500
+def = 1200

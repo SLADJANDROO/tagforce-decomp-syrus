@@ -1,0 +1,11 @@
+# Esempio TRAPPOLA: non usare questo nome file direttamente nell'autodiscovery;
+# copialo in examples/4666/card.toml se vuoi validarlo con gli altri esempi.
+schema_version = 2
+id = 4666
+name = "Example Trap"
+description = "A trap with native effect code if needed."
+password = "22222227"
+
+[properties]
+kind = "trap"
+icon = "normal"

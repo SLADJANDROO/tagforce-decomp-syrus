@@ -1,0 +1,18 @@
+# Second test card for native shared broker; use a free ID in your install.
+schema_version = 2
+id = 6836
+name = "Special Summon Trigger Probe 6836"
+description = "If this card is Special Summoned: gain 300 Life Points. Experimental."
+password = "28316836"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "effect"
+attribute = "light"
+type = "warrior"
+level = 4
+icon = "normal"
+rarity = 0
+atk = 1500
+def = 1200

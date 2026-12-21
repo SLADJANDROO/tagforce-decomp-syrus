@@ -1,0 +1,23 @@
+# ESEMPIO NON GIOCABILE della forma delle ricette Fusion.
+# Gli ID dei materiali sono esempi: il supporto runtime della Fusione
+# e la legalita delle carte richiedono verifica nel gioco.
+schema_version = 2
+id = 4662
+name = "Example Fusion"
+description = "Example of a declared fusion recipe; no summon procedure is implemented."
+password = "22222223"
+restriction = "unlimited"
+tags = []
+
+[properties]
+kind = "fusion"
+attribute = "dark"
+type = "dragon"
+level = 6
+icon = "normal"
+rarity = 0
+atk = 2200
+def = 1600
+
+[[fusion.recipes]]
+materials = [4661, 4663]

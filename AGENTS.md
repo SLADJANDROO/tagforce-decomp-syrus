@@ -193,3 +193,7 @@ Nenhuma em runtime. Ferramentas externas: REA (MCP local), Ghidra (headless, dis
 - Cada ferramenta nova em `tools/` traz um sanity check mínimo executável.
 - Commits pequenos por fase/entregável. Nunca commitar `build/`, `extracted/` ou `*.iso`.
 - Ao concluir uma fase ou mudar uma decisão desta lista, atualizar este arquivo (tabela de fases e seção de decisões).
+
+## Duel engine contributions
+
+For duel changes anywhere in the repository, read docs/duel-engine/AGENTS.md and docs/duel-engine/CONTRIBUTING.md before editing. Apply the C engineering and test gates there to new module code. Keep the existing legacy build modes. Record evidence with .github/PULL_REQUEST_TEMPLATE/duel-engine.md or the equivalent handoff. Treat reference/TF1Effects as historical EU evidence. Archived prompts do not govern this port.

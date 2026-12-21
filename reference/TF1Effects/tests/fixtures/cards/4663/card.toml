@@ -1,0 +1,17 @@
+# Carta con due effetti, uno dalla Mano e uno dal Terreno.
+# I programmi e le loro condizioni stanno nel futuro effect.prx:
+# nessun [[effect_groups]] o [[summons]] TOML necessario.
+schema_version = 2
+id = 4663
+name = "Example Dual-Context Monster"
+description = "Effects are implemented in effect.prx, not card.toml."
+password = "22222224"
+tags = ["special_summon"]
+
+[properties]
+kind = "effect"
+attribute = "dark"
+type = "dragon"
+level = 4
+atk = 1600
+def = 1200
