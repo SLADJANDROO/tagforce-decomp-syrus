@@ -24,7 +24,7 @@ function draw() {
   map();
   $('prompt').textContent = genericPrompt();
   $('copy-prompt').onclick = () => copy(genericPrompt(), $('copy-prompt'));
-  $('win-link').href = 'https://github.com/' + data.repo + '/blob/main/docs/COLLABORATION.md#windows-and-docker';
+  $('win-link').href = 'https://github.com/' + data.repo + '/blob/main/docs/COLLABORATION.md#quick-start-install-docker-then-paste-a-prompt';
   const claims = data.claims.filter((c) => c.state === 'open');
   $('claims').replaceChildren(...(claims.length ? claims.map(claimRow) : [h('li', { className: 'empty', textContent: 'No open claims. Pick a ready item and open a claim issue.' })]));
   const prs = data.pulls.filter((p) => p.state !== 'closed' || Date.now() - Date.parse(p.updated) < 30 * 864e5);
@@ -50,7 +50,7 @@ Hard rules:
 - Say what you observed in the repository, what you inferred and what you do not know. Never turn "not run" into a pass.
 - Work only in an isolated git worktree for the part I claim. Do not edit AGENTS.md or docs/duel-engine/BACKLOG.csv or SUBTASKS.csv.
 - Never merge, and never push to main. Open a pull request from my fork and stop there.
-- If I am on Windows: use \`python\` or \`py -3\` where a command says python3, and for anything that builds or runs the game use Docker (\`docker compose run --rm dev\`) or WSL, as docs/COLLABORATION.md explains.`;
+- I run you inside the project's Docker container (\`docker compose run --rm dev\`), where python3, git, gh and every build tool exist. If \`python3 tools/collab.py\` is not available, tell me to start the container and wait.`;
 }
 
 function genericPrompt() {

@@ -4,6 +4,35 @@ Everyone works from their own fork or clone, with their own agent, and meets in 
 here needs a shared machine or a shared chat. An agent starts from the repository alone: `AGENTS.md`, this file and the
 documents they link.
 
+## Quick start: install Docker, then paste a prompt
+
+The only thing to install is **Docker** (Docker Desktop on Windows and macOS, Docker Engine on Linux) and `git`. The
+container has every tool the project needs (Python, the emsdk, 32-bit GCC, FFmpeg, Node.js, `gh`, Claude Code), so the
+operating system you work on does not matter, and nothing from the game is inside it.
+
+```sh
+# 1. fork the repository on GitHub, then clone your fork
+git clone https://github.com/<you>/tagforce-decomp.git && cd tagforce-decomp
+
+# 2. open the container (the first run builds the image, a few minutes)
+docker compose run --rm dev
+
+# 3. inside it, once: log in. Your logins and git identity are kept between runs.
+gh auth login
+git config --global user.name "Your Name" && git config --global user.email you@example.com
+claude                       # log in to Claude Code
+
+# 4. paste the prompt from the progress page (or the one of a part) into Claude
+```
+
+The [progress page](https://syruskyury.github.io/tagforce-decomp/) has the prompt with a *Copy* button, and one for each
+part that is ready. The agent then proposes a part, opens the claim, works in its own worktree and opens the pull
+request. Your disc is not needed unless the part asks for runtime evidence; then put the ISO in the repository folder
+(it is gitignored) and follow [Running the game from the container](#running-the-game-from-the-container).
+
+Without Docker you can still work on parts that only read and write text and portable code (see below), with `git` and
+Python 3.10+ (`py -3` or `python` where this guide says `python3`).
+
 ## How the work is split
 
 The 14 items of [BACKLOG.csv](duel-engine/BACKLOG.csv) are cut into **parts** in [SUBTASKS.csv](duel-engine/SUBTASKS.csv)
@@ -53,32 +82,30 @@ A refused claim is closed with the reason in a comment; open a new one when it i
 
 ## Windows and Docker
 
-What a part needs decides where it can be done:
+What a part needs decides whether the container is required:
 
-| Part | Windows alone | Needs |
+| Part | Without Docker | Needs |
 |---|---|---|
-| Design, documents, trace schema, tests of portable C17 or Lua, content fixtures | yes: git and Python 3.10+ (`py -3` or `python` where this guide says `python3`) | nothing else |
+| Design, documents, trace schema, tests of portable C17 or Lua, content fixtures | yes: git and Python 3.10+ | nothing else |
 | Observing the C source (the `W01-*` reports from reading `src/`) | yes | nothing else |
-| Anything that builds or runs the game (runtime evidence, wasm build, the matching build, the Linux host build) | no | Linux tools: WSL2, or the Docker image below |
+| Anything that builds or runs the game (runtime evidence, wasm build, the matching build, the Linux host build) | no | Linux tools: the container (or WSL2) |
 
-The image has the emsdk, 32-bit GCC and libraries, FFmpeg, Node.js and Python, and nothing from the game. It keeps the
-repository and your disc on your own disk (bind mount), so it never contains game data either.
+### Running the game from the container
 
 ```sh
-docker compose build                        # once
-docker compose run --rm dev                 # a shell in /work with every tool; same commands as on Linux
-# inside it, once:
-tools/setup_toolchain.sh                    # matching toolchain into tools/ext (kept on your disk)
-tools/wasm_ffmpeg.sh                        # music and movies for the browser build
-# then, with your disc extracted as in the README:
+docker compose run --rm dev                 # inside it, with your disc extracted as in the README:
+tools/setup_toolchain.sh                    # once: matching toolchain into tools/ext (kept on your disk)
+tools/wasm_ffmpeg.sh                        # once: music and movies for the browser build
 python3 tools/wasm_link.py && make wasm-web
-docker compose run --rm --service-ports dev make wasm-serve    # open http://localhost:8000 on the host
+exit
+docker compose run --rm --service-ports dev make wasm-serve    # then open http://localhost:8000 on your machine
 ```
 
-The page runs in the browser on your machine and reads the ISO with the file picker, so the disc does not even need to be
-inside the container. On Linux put your user ids in `.env` (`UID=1000`, `GID=1000`) so the files keep your ownership.
-VS Code: "Reopen in Container" uses `.devcontainer/`. Linux x86_64 images only; Apple Silicon runs them under emulation
-(slow, but it works).
+The page runs in the browser on your machine and reads the ISO with the file picker. The native Linux build opens an X11
+window and is not meant for the container; use the browser build. A Windows `.exe` or a macOS `.dmg` is built on that
+system (the desktop app builds per OS); the container covers the Linux tools. On Linux put your user ids in `.env`
+(`UID=1000`, `GID=1000`) so the files keep your ownership. VS Code: "Reopen in Container" uses `.devcontainer/`.
+The image is Linux x86_64; Apple Silicon runs it under emulation (slow, but it works).
 
 ## Progress page
 

@@ -57,8 +57,9 @@ done
 
 `extracted/`, `build/` and every `*.iso` are gitignored. Never commit them.
 
-**On Windows** use WSL2, or the Docker image that holds every tool (`docker compose run --rm dev`, see
-[docs/COLLABORATION.md](docs/COLLABORATION.md#windows-and-docker)); the commands below are the Linux ones.
+**On Windows or macOS** use the Docker image that holds every tool (`docker compose run --rm dev`, see
+[docs/COLLABORATION.md](docs/COLLABORATION.md#quick-start-install-docker-then-paste-a-prompt)), or WSL2; the commands below
+are the Linux ones.
 
 ## Play in the browser
 
@@ -200,9 +201,13 @@ data and Lua on top of it, one verified behavior at a time; it is **not** a rewr
 - **[Progress page](https://syruskyury.github.io/tagforce-decomp/)**: every part as a square (accepted, in review,
   in progress, ready, blocked), who holds each claim, the open pull requests and the roadmap.
 
-### Taking part, with or without an AI agent
+### Taking part: install Docker, then paste a prompt
 
-Everyone, human or agent, follows the same loop (full version in [docs/COLLABORATION.md](docs/COLLABORATION.md)):
+Install Docker and `git`, fork and clone the repository, run `docker compose run --rm dev` (every tool is inside, on any
+OS), log in to `gh` and `claude` once, and paste the prompt from the
+[progress page](https://syruskyury.github.io/tagforce-decomp/) into Claude. It proposes a part, opens the claim, works in
+its own worktree and opens the pull request. Steps in [docs/COLLABORATION.md](docs/COLLABORATION.md). The loop, by hand or
+by agent:
 
 1. `python3 tools/collab.py list` shows the parts that are ready.
 2. Open a **claim** issue titled `claim: <part>` (for example `claim: W01-A`). A bot accepts or refuses it: the part must

@@ -77,7 +77,7 @@ def cmd_start(a):
         ok, why = taskgraph.claimable(scope, *taskgraph.load())
         if not ok:
             sys.exit(why)
-    base = Path(a.root) if a.root else ROOT.parent / (ROOT.name + "-worktrees")
+    base = Path(a.root) if a.root else ROOT / ".worktrees"   # inside the repository, so it also exists in the container
     path = base / scope
     git("fetch", "-q", "origin")
     git("worktree", "add", "-b", f"agent/{scope}", str(path), "origin/main")

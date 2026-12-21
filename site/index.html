@@ -21,14 +21,16 @@
 <main>
   <section aria-labelledby="h-join" class="join">
     <h2 id="h-join">Help with Claude</h2>
-    <p class="hint">Paste this into Claude Code (or any coding agent) in a terminal. It reads the project, offers you the parts that are
-      ready, and does the claim, the work and the pull request with you. You stay responsible for what it sends.</p>
+    <ol class="steps">
+      <li><strong>Install Docker</strong> and git. Docker holds every tool, so Windows, macOS and Linux work the same.</li>
+      <li>Fork the repository, clone it, and run <code>docker compose run --rm dev</code>. Log in once with <code>gh auth login</code> and <code>claude</code>.</li>
+      <li><strong>Paste this prompt</strong> into Claude. It offers you the parts that are ready, then does the claim, the work and the pull request with you. You stay responsible for what it sends.</li>
+    </ol>
     <div class="prompt">
       <pre id="prompt" tabindex="0"></pre>
       <button type="button" id="copy-prompt" class="copy">Copy prompt</button>
     </div>
-    <p class="hint">Windows? Use Docker (<code>docker compose run --rm dev</code>) or WSL for anything that builds the game; reading
-      and writing the design needs only git and Python. <a id="win-link" href="#">Details</a></p>
+    <p class="hint">Only reading and writing text or portable code? Git and Python are enough, no Docker. <a id="win-link" href="#">Step by step</a></p>
   </section>
 
   <section aria-labelledby="h-progress">

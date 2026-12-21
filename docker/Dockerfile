@@ -9,8 +9,11 @@ RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-in
       python3 python3-venv python3-pip \
       ffmpeg fonts-liberation \
       libx11-dev:i386 libgl-dev:i386 libfreetype-dev:i386 libasound2-dev:i386 libpng-dev:i386 \
-      nodejs npm \
+      nodejs npm gh \
     && rm -rf /var/lib/apt/lists/*
+# Claude Code and git settings: the agent runs inside the container, next to the tools it needs
+RUN npm install -g @anthropic-ai/claude-code \
+    && git config --system --add safe.directory '*'
 # the emscripten SDK, pinned to the version the wasm build is tested with
 RUN git clone --depth 1 https://github.com/emscripten-core/emsdk.git /opt/emsdk \
     && /opt/emsdk/emsdk install ${EMSDK_VERSION} && /opt/emsdk/emsdk activate ${EMSDK_VERSION} \
