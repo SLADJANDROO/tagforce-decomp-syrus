@@ -1,0 +1,45 @@
+name: Progress site
+# Publishes site/ with data.json built from BACKLOG.csv, the claim issues and the pull requests.
+# Needs: Settings → Pages → Source = "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths: [site/**, docs/duel-engine/BACKLOG.csv, tools/progress_site.py, .github/workflows/pages.yml]
+  issues:
+    types: [opened, edited, closed, reopened, assigned, unassigned, labeled]
+  workflow_run:            # a PR was checked: runs on main, so it may publish
+    workflows: ["PR guard"]
+    types: [completed]
+  schedule:
+    - cron: "17 */3 * * *"   # also picks up PR merges, idle claims and review changes
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  issues: read
+  pull-requests: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/progress_site.py selftest
+      - run: python3 tools/progress_site.py build --repo "$GITHUB_REPOSITORY" --out _site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

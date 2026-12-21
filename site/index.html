@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom card engine · progress</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <p class="eyebrow">Yu-Gi-Oh! GX Tag Force · port</p>
+    <h1>Custom card engine</h1>
+    <p class="lede">Phase 1 of the data-driven duel module: cards you can inspect, edit and create without rebuilding the game.
+      Who has claimed what, which pull requests are open, and what is blocked.</p>
+  </div>
+  <nav><a id="repo-link" href="#">Repository</a><a id="how-link" href="#">How to contribute</a></nav>
+</header>
+
+<main>
+  <section aria-labelledby="h-progress">
+    <h2 id="h-progress">Progress</h2>
+    <div id="bar" class="bar" role="img" aria-label="Work items by state"></div>
+    <ul id="legend" class="legend"></ul>
+  </section>
+
+  <section aria-labelledby="h-items">
+    <h2 id="h-items">Work items</h2>
+    <div class="filters" id="filters" role="group" aria-label="Filter by state"></div>
+    <div id="items" class="items"></div>
+  </section>
+
+  <div class="two">
+    <section aria-labelledby="h-claims">
+      <h2 id="h-claims">Claims</h2>
+      <p class="hint">A claim with no activity for <span id="lease">14</span> days is released.</p>
+      <ul id="claims" class="rows"></ul>
+    </section>
+    <section aria-labelledby="h-prs">
+      <h2 id="h-prs">Pull requests</h2>
+      <ul id="prs" class="rows"></ul>
+    </section>
+  </div>
+</main>
+
+<footer><span id="stamp"></span><span id="note"></span></footer>
+<script src="app.js"></script>
+</body>
+</html>

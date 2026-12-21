@@ -23,6 +23,13 @@ documents they link.
 6. **Review.** CI (`PR guard`) enforces the mechanical rules below; a human or a second agent reproduces the evidence.
    Agents never merge; nobody accepts their own work.
 
+## Progress page
+
+`site/` is a static page published with GitHub Pages (workflow `Progress site`). It shows each work item of the *custom card
+engine* phase with its state (accepted, in review, in progress, ready, blocked), who holds each claim, idle claims, and the
+pull requests. `tools/progress_site.py build` produces its `data.json` from `BACKLOG.csv` and the GitHub API; it refreshes on
+issue changes, after PR checks and every three hours.
+
 ## What CI rejects
 
 | Rule | Why |
