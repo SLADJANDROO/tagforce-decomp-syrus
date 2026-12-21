@@ -1,0 +1,36 @@
+name: PR guard
+# Checks every pull request, human or LLM-made: no game data, size limits, a valid claim issue for agent/ branches,
+# a filled handoff for duel items, and the duel documentation checks when that folder changes.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  issues: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Guard self-test
+        run: python3 tools/collab.py selftest
+      - name: Pull request rules
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BRANCH: ${{ github.head_ref }}
+          BASE: origin/${{ github.base_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.txt"
+          python3 tools/collab.py check --base "$BASE" --body "$RUNNER_TEMP/body.txt" --author "$PR_AUTHOR" --branch "$PR_BRANCH" --online "$REPO"
+      - name: Duel documentation checks
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^docs/duel-engine/'; then
+            cd docs/duel-engine && python3 -B verify_spec.py && python3 -B verify_design.py
+          fi

@@ -4,7 +4,7 @@
 
 Read [the product](PRODUCT.md), [local instructions](AGENTS.md), [the audit](INTEGRATION-AUDIT.md) and the [work ledger](BACKLOG.csv). Follow the repository's current instructions and the maintainer's explicit scope. Use English for project artifacts. Work from a known branch and SHA. A chat summary or another model's claim is a lead to verify.
 
-The checked-in ledger is the initial dependency plan. Until the maintainer designates a shared issue tracker or another live ledger, coordinate claims through one maintainer-owned copy. Never treat a local CSV edit as a reservation. One coordinator records claims and acceptance. If a collision appears, preserve both diffs and reconcile with the owners before integrating.
+The checked-in ledger is the initial dependency plan. Until the maintainer designates a shared issue tracker or another live ledger, claims are GitHub issues titled `claim: <scope>`, described in [the collaboration guide](../COLLABORATION.md). Never treat a local CSV edit as a reservation. One coordinator records acceptance. If a collision appears, preserve both diffs and reconcile with the owners before integrating.
 
 ## Copyable task prompt
 

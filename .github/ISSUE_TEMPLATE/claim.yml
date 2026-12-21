@@ -1,0 +1,38 @@
+name: Claim work
+description: Reserve a piece of work before starting it (one claim per issue)
+title: "claim: "
+labels: ["claim"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The title must read `claim: <scope>`: a duel item (`W01`, `W01-A`) or a decompilation range (`libduel_eng 0x08839360-0x0883F0DC`).
+        A claim expires after 14 days without a push or comment; a maintainer then reassigns it. Check the open claims first.
+  - type: input
+    id: scope
+    attributes:
+      label: Scope
+      description: Same text as in the title
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who does the work
+      options: [Human, LLM agent supervised by me, Both]
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Plan and evidence you will deliver
+      description: Files you expect to touch and the checks you will run (see docs/COLLABORATION.md)
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: I will not commit game data (ISO, extracted files, assets, binaries) and I own the result of any agent I run
+          required: true

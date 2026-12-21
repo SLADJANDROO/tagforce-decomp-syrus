@@ -1,0 +1,7 @@
+# Shared contracts and project rules are changed only with the maintainer's review.
+/AGENTS.md                              @SyrusKyury
+/.github/                               @SyrusKyury
+/docs/duel-engine/BACKLOG.csv           @SyrusKyury
+/docs/duel-engine/CONTRACTS.md          @SyrusKyury
+/docs/duel-engine/C-ENGINEERING-STANDARD.md @SyrusKyury
+/tools/collab.py                        @SyrusKyury

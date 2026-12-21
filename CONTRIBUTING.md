@@ -33,8 +33,10 @@ MODULE=libduel_eng python3 tools/list_funcs.py 0x08889BE4 0x0888B000   # functio
   `NON_MATCHING`. The GCC-compiled SDK code is written as mwcc `asm` functions with portable C under
   `#else`; the ones left in `@asm` load data with `lui`/`%lo`, which the inline assembler can't express.
 
-Before starting a range, open an issue titled `claim: <module> 0xLO-0xHI` so two people don't work on
-the same functions. Close it with the PR.
+Before starting a range, open an issue titled `claim: <module> 0xLO-0xHI` (the *Claim work* form) so two
+people don't work on the same functions, and put `Claims #<issue>` in the PR. Contributors who work with an LLM
+agent: read [docs/COLLABORATION.md](docs/COLLABORATION.md); `tools/collab.py` sets up an isolated worktree and
+checks the PR rules locally.
 
 ## Workflow
 

@@ -1,0 +1,47 @@
+# Collaborating with other contributors and their LLM agents
+
+Everyone works from their own fork or clone, with their own agent, and meets in GitHub issues and pull requests. Nothing
+here needs a shared machine or a shared chat. An agent starts from the repository alone: `AGENTS.md`, this file and the
+documents they link.
+
+## The loop
+
+1. **Find work.** `python3 tools/collab.py list` shows duel items whose dependencies are accepted. Decompilation ranges come
+   from `tools/list_funcs.py --gaps` ([CONTRIBUTING](../CONTRIBUTING.md)).
+2. **Claim it.** Open an issue with the *Claim work* form, titled `claim: <scope>`. One scope per issue. Look at the open
+   claims first; if the scope (or a part of it) is taken, pick another. A claim with no push or comment for 14 days is
+   released by a maintainer.
+3. **Start in isolation.** `python3 tools/collab.py start <scope> --issue <N>` makes a git worktree on branch
+   `agent/<scope>` from the current `origin/main` and prints the prompt to give your agent. One claim, one branch, one
+   worktree, one agent session: parallel agents never share a checkout.
+4. **Work and verify.** Run the checks the scope asks for (`make MODULE=<m> verify` for decompilation;
+   `verify_spec.py`, `verify_design.py` and the tests in `docs/duel-engine/TESTING-STANDARD.md` for duel items), then
+   `python3 tools/collab.py check`.
+5. **Open the PR** from your fork with `Claims #<N>` in the description. For duel items include
+   `docs/duel-engine/reports/<scope>/HANDOFF.md`, with a filled `Next safe action:` line, so the next person (or model)
+   starts without your chat history.
+6. **Review.** CI (`PR guard`) enforces the mechanical rules below; a human or a second agent reproduces the evidence.
+   Agents never merge; nobody accepts their own work.
+
+## What CI rejects
+
+| Rule | Why |
+|---|---|
+| ISO, PRX, EHP, GIM, PMF, saves, `build/`, `extracted/`, `assets/` | Nothing from the game may enter the repository |
+| A file over 2 MiB | Keeps the history small; large data does not belong here |
+| `agent/` branch without `Claims #N` | Work without an owner is duplicated work |
+| Claim issue that is not titled `claim:`, names another scope, or belongs to someone else | One owner per scope |
+| Duel PR without a handoff, or with an empty `Next safe action:` | The next contributor must be able to continue |
+
+Warnings (not failures) mark files only the maintainer changes: `AGENTS.md`, `.github/`, `BACKLOG.csv`, `CONTRACTS.md`.
+Status in `BACKLOG.csv` is advanced by the maintainer when the work is accepted; contributors do not edit it.
+
+## Rules that matter most for LLM-made work
+
+- The contributor who runs the agent owns the result. Read the diff before opening the PR.
+- Unreviewed generated output is the failure mode of other decompilation communities. Every claim about the game is marked
+  *observed*, *inferred* or *unknown*; "not run" is written as such and is never turned into a pass.
+- Prefer small PRs that one reviewer can reproduce from a clean checkout.
+- Use only your own copy of the game for runtime evidence. Traces and captures stay local.
+- Collisions are settled by the claim issue, not by whoever pushes first. If two diffs overlap, keep both and let the owners
+  reconcile.
