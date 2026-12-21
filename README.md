@@ -57,6 +57,9 @@ done
 
 `extracted/`, `build/` and every `*.iso` are gitignored. Never commit them.
 
+**On Windows** use WSL2, or the Docker image that holds every tool (`docker compose run --rm dev`, see
+[docs/COLLABORATION.md](docs/COLLABORATION.md#windows-and-docker)); the commands below are the Linux ones.
+
 ## Play in the browser
 
 Any OS, a Chromium-based browser. You need the [emsdk](https://emscripten.org/docs/getting_started/downloads.html)

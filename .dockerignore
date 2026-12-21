@@ -1,0 +1,12 @@
+.git
+build
+extracted
+assets
+mods
+tools/ext
+.venv
+*.iso
+*.cso
+platform/desktop/node_modules
+platform/desktop/dist
+platform/desktop/web

@@ -51,6 +51,35 @@ A refused claim is closed with the reason in a comment; open a new one when it i
 6. **Review.** CI (`PR guard`) enforces the mechanical rules below; a human or a second agent reproduces the evidence.
    Agents never merge; nobody accepts their own work.
 
+## Windows and Docker
+
+What a part needs decides where it can be done:
+
+| Part | Windows alone | Needs |
+|---|---|---|
+| Design, documents, trace schema, tests of portable C17 or Lua, content fixtures | yes: git and Python 3.10+ (`py -3` or `python` where this guide says `python3`) | nothing else |
+| Observing the C source (the `W01-*` reports from reading `src/`) | yes | nothing else |
+| Anything that builds or runs the game (runtime evidence, wasm build, the matching build, the Linux host build) | no | Linux tools: WSL2, or the Docker image below |
+
+The image has the emsdk, 32-bit GCC and libraries, FFmpeg, Node.js and Python, and nothing from the game. It keeps the
+repository and your disc on your own disk (bind mount), so it never contains game data either.
+
+```sh
+docker compose build                        # once
+docker compose run --rm dev                 # a shell in /work with every tool; same commands as on Linux
+# inside it, once:
+tools/setup_toolchain.sh                    # matching toolchain into tools/ext (kept on your disk)
+tools/wasm_ffmpeg.sh                        # music and movies for the browser build
+# then, with your disc extracted as in the README:
+python3 tools/wasm_link.py && make wasm-web
+docker compose run --rm --service-ports dev make wasm-serve    # open http://localhost:8000 on the host
+```
+
+The page runs in the browser on your machine and reads the ISO with the file picker, so the disc does not even need to be
+inside the container. On Linux put your user ids in `.env` (`UID=1000`, `GID=1000`) so the files keep your ownership.
+VS Code: "Reopen in Container" uses `.devcontainer/`. Linux x86_64 images only; Apple Silicon runs them under emulation
+(slow, but it works).
+
 ## Progress page
 
 `site/` is a static page published with GitHub Pages (workflow `Progress site`). It shows each work item of the *custom card

@@ -69,3 +69,9 @@ footer { width: min(1080px, 100% - 32px); margin: 0 auto; padding: 0 0 32px; col
 .sq[data-s="accepted"] { --sq: var(--accepted); } .sq[data-s="in review"] { --sq: var(--review); } .sq[data-s="in progress"] { --sq: var(--progress); }
 .sq[data-s="ready"] { --sq: var(--ready); } .sq[data-s="blocked"] { --sq: var(--sq0); }
 :root { --sq0: light-dark(oklch(92% .005 250), oklch(27% .008 250)); }
+.prompt { position: relative; }
+.prompt pre { margin: 0; padding-right: 9.5rem !important; max-height: 18rem; overflow: auto; padding: 14px 16px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+.copy { font: inherit; cursor: pointer; color: light-dark(#fff, oklch(18% .02 250)); background: var(--accent); border: 0; border-radius: 99px; padding: 5px 14px; }
+.prompt .copy { position: absolute; top: 10px; right: 12px; }
+.copy.small { font-size: 12px; padding: 2px 10px; }
+code { font: 13px ui-monospace, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }

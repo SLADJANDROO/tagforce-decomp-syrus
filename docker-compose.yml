@@ -1,0 +1,14 @@
+# docker compose run --rm dev            a shell with every tool; the repository is mounted at /work
+# docker compose run --rm --service-ports dev make wasm-serve     the page on http://localhost:8000
+services:
+  dev:
+    build: docker
+    image: tagforce-dev
+    working_dir: /work
+    user: "${UID:-1000}:${GID:-1000}"     # files you create keep your ownership on Linux and macOS
+    volumes:
+      - .:/work
+    ports:
+      - "8000:8000"
+    stdin_open: true
+    tty: true

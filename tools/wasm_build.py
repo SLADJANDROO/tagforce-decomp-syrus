@@ -108,7 +108,7 @@ def serve():
             pass
     http.server.SimpleHTTPRequestHandler.extensions_map[".wasm"] = "application/wasm"
     print("http://localhost:8000/index.html")
-    http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    http.server.ThreadingHTTPServer((os.environ.get("TAGFORCE_BIND", "127.0.0.1"), 8000), Handler).serve_forever()
     return 0
 
 

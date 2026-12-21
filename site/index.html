@@ -19,6 +19,18 @@
 </header>
 
 <main>
+  <section aria-labelledby="h-join" class="join">
+    <h2 id="h-join">Help with Claude</h2>
+    <p class="hint">Paste this into Claude Code (or any coding agent) in a terminal. It reads the project, offers you the parts that are
+      ready, and does the claim, the work and the pull request with you. You stay responsible for what it sends.</p>
+    <div class="prompt">
+      <pre id="prompt" tabindex="0"></pre>
+      <button type="button" id="copy-prompt" class="copy">Copy prompt</button>
+    </div>
+    <p class="hint">Windows? Use Docker (<code>docker compose run --rm dev</code>) or WSL for anything that builds the game; reading
+      and writing the design needs only git and Python. <a id="win-link" href="#">Details</a></p>
+  </section>
+
   <section aria-labelledby="h-progress">
     <h2 id="h-progress">Progress</h2>
     <div id="bar" class="bar" role="img" aria-label="Work items by state"></div>

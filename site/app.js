@@ -22,6 +22,9 @@ function draw() {
   $('items').replaceChildren(...(shown.length ? shown.map(item) : [h('p', { className: 'empty', textContent: 'Nothing in this state.' })]));
   $('lease').textContent = data.lease_days;
   map();
+  $('prompt').textContent = genericPrompt();
+  $('copy-prompt').onclick = () => copy(genericPrompt(), $('copy-prompt'));
+  $('win-link').href = 'https://github.com/' + data.repo + '/blob/main/docs/COLLABORATION.md#windows-and-docker';
   const claims = data.claims.filter((c) => c.state === 'open');
   $('claims').replaceChildren(...(claims.length ? claims.map(claimRow) : [h('li', { className: 'empty', textContent: 'No open claims. Pick a ready item and open a claim issue.' })]));
   const prs = data.pulls.filter((p) => p.state !== 'closed' || Date.now() - Date.parse(p.updated) < 30 * 864e5);
@@ -37,10 +40,60 @@ function refs(i, meta) {
   i.prs.forEach((n) => { const p = data.pulls.find((x) => x.number === n); if (p) meta.append(link(`PR #${n} · ${p.state}`, p.url)); });
 }
 
+// The prompts. They only point at files of the repository, so they never go stale: the rules live in COLLABORATION.md.
+function promptHead() {
+  return `I want to contribute to the open-source project "Yu-Gi-Oh! GX Tag Force: decompilation, PC port and custom card engine"
+(https://github.com/${data.repo}). I will run what you propose, and I am responsible for what is sent in my name.
+
+Hard rules:
+- Never commit or paste anything from the game: no ISO, no extracted files, no assets, no binaries, no traces of my disc.
+- Say what you observed in the repository, what you inferred and what you do not know. Never turn "not run" into a pass.
+- Work only in an isolated git worktree for the part I claim. Do not edit AGENTS.md or docs/duel-engine/BACKLOG.csv or SUBTASKS.csv.
+- Never merge, and never push to main. Open a pull request from my fork and stop there.
+- If I am on Windows: use \`python\` or \`py -3\` where a command says python3, and for anything that builds or runs the game use Docker (\`docker compose run --rm dev\`) or WSL, as docs/COLLABORATION.md explains.`;
+}
+
+function genericPrompt() {
+  return `${promptHead()}
+
+Steps:
+1. Make sure I have a fork and a clone (\`gh repo fork ${data.repo} --clone\` if I have none). Read README.md, docs/COLLABORATION.md and docs/duel-engine/AGENTS.md.
+2. Run \`python3 tools/collab.py list\` and show me the parts that are ready, with one line each. Tell me which one you would take and why, then ask me to confirm. On Windows, if python3 or git are missing, tell me before going further.
+3. After I confirm, open the claim as an issue titled \`claim: <part>\` (use the "Claim work" form fields) and wait for the bot's comment saying it was accepted. If it is refused, tell me the reason and choose again.
+4. Run \`python3 tools/collab.py start <part> --issue <N>\`, work inside the worktree it creates, and follow the prompt it prints.
+5. Fill docs/duel-engine/reports/<part>/HANDOFF.md (the "Next safe action:" line included), run \`python3 tools/collab.py check\`, then open a pull request whose description says \`Claims #<N>\`. Report what you ran and what you could not run.`;
+}
+
+function partPrompt(x) {
+  return `${promptHead()}
+
+The part I want: ${x.id} (${x.scope})
+Deliverable: ${x.acceptance}
+Tests it relates to: ${x.tests.join(' ')}${x.requires.length ? '\nAlready accepted before it: ' + x.requires.join(' ') : ''}
+
+Steps:
+1. Make sure I have a fork and a clone of https://github.com/${data.repo}. Read README.md, docs/COLLABORATION.md and docs/duel-engine/AGENTS.md, then the documents they link that concern ${x.id}.
+2. Check with \`python3 tools/collab.py list\` that ${x.id} is still ready. If not, tell me and stop.
+3. Open the claim as an issue titled \`claim: ${x.id}\` ("Claim work" form) and wait for the bot's acceptance comment.
+4. Run \`python3 tools/collab.py start ${x.id} --issue <N>\`, work inside that worktree and follow the prompt it prints.
+5. Fill the handoff, run \`python3 tools/collab.py check\`, open a pull request saying \`Claims #<N>\`, and report what you ran and what you could not run.`;
+}
+
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); } catch (e) {
+    const t = h('textarea', { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1800);
+}
+
 function part(x) {
   const meta = h('div', { className: 'meta' });
   if (x.waiting_on.length) meta.append(h('span', { textContent: 'waiting for ' + x.waiting_on.join(', ') }));
   refs(x, meta);
+  if (x.state === 'ready') {
+    const b = h('button', { type: 'button', className: 'copy small', textContent: 'Copy prompt for Claude' });
+    b.onclick = () => copy(partPrompt(x), b); meta.append(b);
+  }
   return h('li', { dataset: { s: x.state } }, h('div', { className: 'line' }, h('strong', { textContent: x.id }),
     h('span', { className: 'scope', textContent: x.scope }), h('span', { className: 'chip', textContent: x.state }), x.lane ? h('span', { className: 'meta', textContent: x.lane }) : ''),
     h('span', { textContent: x.acceptance }), meta);
