@@ -70,7 +70,7 @@ Module.preRun.push(function () {
   ENV.TAGFORCE_ROOT = '/iso';
   ENV.TAGFORCE_SAVE = '/saves/ms0';
   // extracted assets (textures as PNG, platform/pc/texmod.c): persistent in IndexedDB, never replaced once written
-  if (!Module.webReplay && typeof indexedDB !== 'undefined' && typeof IDBFS !== 'undefined') {
+  if (typeof indexedDB !== 'undefined' && typeof IDBFS !== 'undefined') {
     ENV.TAGFORCE_ASSETS = '/assets';
     FS.mkdir('/assets');
     FS.mount(IDBFS, {}, '/assets');
@@ -108,35 +108,12 @@ Module.preRun.push(function () {
     ENV.TAGFORCE_ASSETS = '0';
   }
   if (Module.webEnv) Object.keys(Module.webEnv).forEach(function (k) { ENV[k] = Module.webEnv[k]; });
-  // saves as {path: base64}: a recording carries the memory stick it started from, a replay runs on exactly that
-  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); }
-  function walk(dir, out) {
-    FS.readdir(dir).forEach(function (n) {
-      if (n === '.' || n === '..') return;
-      var p = dir + '/' + n, st = FS.stat(p);
-      if (FS.isDir(st.mode)) walk(p, out); else out[p] = b64(FS.readFile(p));
-    });
-    return out;
-  }
-  Module.webSavesSnapshot = function () { try { return walk('/saves', {}); } catch (e) { return {}; } };
-  if (Module.webReplay) {   // replay: a private memory stick holding the recorded saves, nothing from IndexedDB
-    FS.mkdir('/saves');
-    FS.mkdir('/saves/ms0');
-    Object.keys(Module.webReplay.saves || {}).forEach(function (p) {
-      var parts = p.split('/'), d = '';
-      for (var i = 1; i < parts.length - 1; i++) { d += '/' + parts[i]; try { FS.mkdir(d); } catch (e) {} }
-      FS.writeFile(p, Uint8Array.from(atob(Module.webReplay.saves[p]), function (c) { return c.charCodeAt(0); }));
-    });
-    Module.webInitialSaves = Module.webReplay.saves || {};
-    return;
-  }
   if (typeof indexedDB !== 'undefined' && typeof IDBFS !== 'undefined') {
     FS.mkdir('/saves');
     FS.mount(IDBFS, {}, '/saves');
     addRunDependency('saves');
     FS.syncfs(true, function () {
       try { FS.mkdir('/saves/ms0'); } catch (e) {}
-      Module.webInitialSaves = Module.webSavesSnapshot();
       removeRunDependency('saves');
     });
     setInterval(function () { FS.syncfs(false, function () {}); }, 5000);

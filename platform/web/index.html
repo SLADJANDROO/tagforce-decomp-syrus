@@ -48,8 +48,6 @@
     <button id="fs" disabled>Fullscreen</button>
     <label title="Run the game faster (fast-forward); music and sounds follow up to 2x (faster speeds keep the audio at 2x)">speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
     <label title="Show whole dialogs at once instead of letter by letter (forces the game's fastest text speed)"><input type="checkbox" id="instant"> instant text</label>
-    <button id="rec" disabled title="Download the inputs played so far; a recording replays the same run (same random seed, name and buttons)">Save recording</button>
-    <label title="Pick a recording BEFORE choosing the disc image: the game then replays it"><input type="file" id="replay" accept=".json" style="width:7em">replay</label>
     <button id="report" disabled title="Download the log and the state of every game thread">Save report</button>
     <button id="memdump" disabled title="Download the whole game memory, gzipped (large)">Dump memory</button>
   </div>
@@ -163,17 +161,15 @@ function start(file) {
   io.postMessage({ file });
   window.Module = {
     canvas: $('canvas'),
-    webReplay: replay,
     print: t => log(t),
     printErr: t => log(t, /error|abort|fail|unreachable/i.test(t) ? 'err' : ''),
-    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('tx-export').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) { Module._web_set_speed(+localStorage.tfSpeed); Module.webAudioSpeed = +localStorage.tfSpeed; } if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
+    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('tx-export').disabled = false; if (localStorage.tfSpeed) { Module._web_set_speed(+localStorage.tfSpeed); Module.webAudioSpeed = +localStorage.tfSpeed; } if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
     onAbort: w => { status('aborted'); log('abort: ' + w, 'err'); },
     // called by web_disc.c on the first read, with the address of its request; the memory is shared, so the buffer is the game's
     // ?env=NAME=VALUE,NAME=VALUE passes debugging variables (TAGFORCE_*) to the game
     webEnv: Object.assign({
-      // the game seeds rand() from the clock: a fixed value (kept in the recording) makes a run repeatable
-      TAGFORCE_RTC: replay ? replay.rtc : String(BigInt(Date.now()) * 1000n + 62135596800000000n),
-    }, replay ? Object.assign({ TAGFORCE_PAD: replay.pad }, replay.nick ? { TAGFORCE_NICK: replay.nick } : {}) : {},
+      TAGFORCE_RTC: String(BigInt(Date.now()) * 1000n + 62135596800000000n),   // the game seeds rand() from the clock
+    },
     Object.fromEntries((new URLSearchParams(location.search).get('env') || '').split(',').filter(Boolean).map(kv => kv.split('=')))),
     webIoAttach: addr => io.postMessage({ attach: true, addr, buffer: Module.HEAPU8.buffer }),
   };
@@ -232,19 +228,6 @@ $('tx-extract').onclick = () => {   // every image and movie of the disc, named 
 };
 txRender();
 
-let replay = null;
-$('replay').onchange = async () => {
-  const f = $('replay').files[0];
-  if (!f) return;
-  replay = JSON.parse(await f.text());
-  log(`replay loaded: ${replay.pad.split(',').length} button segments, name ${replay.nick}${replay.note ? ' (' + replay.note + ')' : ''}`);
-};
-$('rec').onclick = () => {
-  const text = Module.UTF8ToString(Module._web_recording());
-  const note = prompt('Note for this recording (what happens at the end):', '') || '';
-  download('tagforce-replay.json', new Blob([JSON.stringify({ version: 1, rtc: Module.ENV.TAGFORCE_RTC, nick: Module.webName || (replay && replay.nick) || '', pad: text, note, saves: Module.webInitialSaves || {} })], { type: 'application/json' }));
-  log(`recording saved: ${text.split(',').length} button segments`);
-};
 $('iso').onchange = () => {
   const f = $('iso').files[0];
   if (!f) return;

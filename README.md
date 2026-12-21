@@ -106,7 +106,6 @@ The page has these extras for playing and testing:
 |---|---|
 | speed (1x, 2x, 4x, 8x) | fast-forward; music and sounds speed up with the game. Remembered between visits |
 | instant text | shows whole dialogs at once instead of letter by letter |
-| Save recording / replay | downloads the inputs played so far; a recording replays the same run |
 | Save report / Dump memory | diagnostics to attach to an issue |
 
 Notes:

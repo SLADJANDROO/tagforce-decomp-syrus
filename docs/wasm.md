@@ -51,10 +51,6 @@ mas o enquadramento parece cortado e o fluxo trava).
 ### Ferramentas de teste da página (`platform/web/index.html`)
 
 - **instant text**: força a velocidade de texto instantânea do jogo (`host_text_instant`, `src/BOOT/cfg.c` só fora do mwcc).
-- **Save recording / replay**: grava os botões lidos pelo jogo por número de poll, mais a semente do relógio
-  (`TAGFORCE_RTC`) e o nome; o arquivo JSON reproduz a mesma sessão (escolha o arquivo em *replay* antes da ISO). Não é um
-  save state: as threads do jogo vivem no navegador e não podem ser salvas; a reprodução é determinística o bastante
-  (testado: mesma tela depois de ~2 min).
 - **Save report**: log + estado das threads. **Dump memory**: toda a memória wasm em gzip.
 - `?env=NOME=VALOR,...` na URL repassa variáveis `TAGFORCE_*` ao jogo.
 

@@ -312,50 +312,7 @@ static unsigned int scripted(void)
     return b;
 }
 
-/* Recording: every change of the buttons the game reads, by pad poll number. With the same TAGFORCE_RTC (the game
-   seeds rand() with it) and TAGFORCE_NICK the polls replay as TAGFORCE_PAD, which is how a position in the game is
-   shared without a memory snapshot (the game's threads live in the browser and cannot be saved). */
-typedef struct { unsigned int poll, mask; } RecEnt;
-static RecEnt *rec;
-static unsigned int rec_n, rec_cap, rec_last;
-
-unsigned int host_buttons(void)
-{
-    extern unsigned int host_pad_polls;   /* kernel.c */
-    unsigned int b = pad | scripted();
-
-    if (b != rec_last || (!rec_n && b)) {
-        if (rec_n == rec_cap) {
-            rec_cap = rec_cap ? rec_cap * 2 : 4096;
-            rec = realloc(rec, rec_cap * sizeof *rec);
-        }
-        rec[rec_n].poll = host_pad_polls;
-        rec[rec_n].mask = b;
-        rec_n++;
-        rec_last = b;
-    }
-    return b;
-}
-
-/* the recording as a TAGFORCE_PAD value ("poll:mask:polls,..."); the string is valid until the next call */
-EMSCRIPTEN_KEEPALIVE const char *web_recording(void)
-{
-    extern unsigned int host_pad_polls;
-    static char *out;
-    size_t cap = (size_t)rec_n * 32 + 64, len = 0;
-    unsigned int i;
-
-    free(out);
-    out = malloc(cap);
-    out[0] = 0;
-    for (i = 0; i < rec_n; i++) {
-        unsigned int end = i + 1 < rec_n ? rec[i + 1].poll : host_pad_polls + 1;
-
-        if (rec[i].mask)
-            len += snprintf(out + len, cap - len, "%s%u:%x:%u", len ? "," : "", rec[i].poll, rec[i].mask, end - rec[i].poll);
-    }
-    return out;
-}
+unsigned int host_buttons(void) { return pad | scripted(); }
 
 /* ---- name entry: the browser's prompt, on the main thread ---- */
 static char name[64];
@@ -366,7 +323,7 @@ int host_text_start(const char *init, int max)
     if (!init || max < 0)
         return 0;
     snprintf(name, sizeof name, "%.*s", max < 63 ? max : 63, init);
-    if (getenv("TAGFORCE_NICK"))   /* replays: the recorded name, no prompt */
+    if (getenv("TAGFORCE_NICK"))   /* TAGFORCE_NICK: that name, no prompt (tests) */
         snprintf(name, sizeof name, "%.*s", max < 63 ? max : 63, getenv("TAGFORCE_NICK"));
     name_state = getenv("TAGFORCE_NICK") ? 2 : 1;
     return 1;
