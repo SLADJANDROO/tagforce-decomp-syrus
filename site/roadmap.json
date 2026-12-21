@@ -1,0 +1,19 @@
+{
+  "note": "Planned, not started: no date, no owner. Claim an item to work on it.",
+  "items": [
+    {
+      "id": "R1", "title": "Mouse support", "state": "planned",
+      "text": "Open menus, move around the map and duel with the mouse. The next step, and the base for the card editor's drag and drop.",
+      "leads_to": "R3"
+    },
+    {
+      "id": "R2", "title": "Resolution changing", "state": "planned",
+      "text": "Render the game at higher resolutions, up to 1080p, chosen from the page and the desktop app."
+    },
+    {
+      "id": "R3", "title": "Drag and drop for the card editor", "state": "planned",
+      "text": "Move cards between collection, deck and duel slots with the pointer. Needs mouse support and the card content format.",
+      "after": ["R1"]
+    }
+  ]
+}

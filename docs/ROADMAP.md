@@ -1,0 +1,27 @@
+# Roadmap
+
+What is planned beyond the work in progress. Items here are **planned, not started**: no date, no owner, no promise.
+To work on one, open a claim issue as described in [COLLABORATION.md](COLLABORATION.md). The state of the current phase
+(the custom card engine) is on the progress page, built from [duel-engine/BACKLOG.csv](duel-engine/BACKLOG.csv).
+
+The same list feeds the progress page ([site/roadmap.json](../site/roadmap.json)).
+
+## Next
+
+### Mouse support
+Menus, the field map and duels can be played with the mouse: open menus, walk around the map and duel without a keyboard
+or gamepad. The keyboard and gamepad bindings stay as they are.
+
+This is the step that leads to the **drag and drop for the card editor**: moving a card from the collection into a deck,
+into a duel slot or onto an effect target is the same pointer interaction the game needs for duels.
+
+### Resolution changing
+The game can be rendered at a resolution of your choice, up to 1080p (1920×1088 internal), instead of the PSP's 480×272.
+The native build already has `TAGFORCE_RENDER_SCALE` (see the README); this item makes it available from the page and
+the desktop app, and covers what breaks above the original size (UI scaling, texture packs made for higher resolutions,
+frame cost in the browser).
+
+## After the custom card engine
+
+### Drag and drop for the card editor
+Depends on mouse support and on the content package format (work items W04 and W13).

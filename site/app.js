@@ -53,5 +53,16 @@ function prRow(p) {
     h('span', { className: 'meta', textContent: p.author + (p.scope ? ' · ' + p.scope : '') + ' · ' + ago(p.updated) }));
 }
 
+function roadmap(r) {
+  $('road-note').textContent = r.note;
+  const by = Object.fromEntries(r.items.map((i) => [i.id, i]));
+  $('road').replaceChildren(...r.items.map((i) => h('li', { dataset: { s: 'ready' } },
+    h('div', { className: 'line' }, h('strong', { textContent: i.title }), h('span', { className: 'chip', textContent: i.state })),
+    h('span', { textContent: i.text }),
+    i.leads_to ? h('span', { className: 'meta', textContent: 'leads to: ' + by[i.leads_to].title }) : '',
+    i.after ? h('span', { className: 'meta', textContent: 'after: ' + i.after.map((x) => by[x].title).join(', ') }) : '')));
+}
+fetch('roadmap.json', { cache: 'no-cache' }).then((r) => r.json()).then(roadmap).catch(() => {});
+
 fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => { data = d; draw(); })
   .catch((e) => { $('items').textContent = 'Could not load data.json: ' + e; });

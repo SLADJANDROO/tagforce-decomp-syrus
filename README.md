@@ -52,7 +52,8 @@ kept as assembly with their C under `NON_MATCHING` (that C is what the port uses
 | **total** | | **99.0%** | **10999 / 11036** |
 
 Numbers from 2026-11-18 (`python3 tools/bytematch.py`). Per-file progress is in
-[docs/progress.md](docs/progress.md); the project plan is in [AGENTS.md](AGENTS.md).
+[docs/progress.md](docs/progress.md); the project plan is in [AGENTS.md](AGENTS.md) and what comes next (mouse support, resolution changing) is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Before you start: your disc
 
