@@ -11,6 +11,10 @@
       "text": "Render the game at higher resolutions, up to 1080p, chosen from the page and the desktop app."
     },
     {
+      "id": "R4", "title": "Multiple languages", "state": "planned",
+      "text": "Any number of languages, picked automatically from the browser and changeable from the page. Starts with the page and the desktop app; the game's own text would be a local patch."
+    },
+    {
       "id": "R3", "title": "Drag and drop for the card editor", "state": "planned",
       "text": "Move cards between collection, deck and duel slots with the pointer. Needs mouse support and the card content format.",
       "after": ["R1"]

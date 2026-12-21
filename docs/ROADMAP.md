@@ -21,6 +21,12 @@ The native build already has `TAGFORCE_RENDER_SCALE` (see the README); this item
 the desktop app, and covers what breaks above the original size (UI scaling, texture packs made for higher resolutions,
 frame cost in the browser).
 
+### Multiple languages
+Support for any number of languages, with the language picked automatically from the browser (`navigator.languages`) and
+changeable from the page. It starts with the page and the desktop app (menus, options, messages), with each language in
+its own data file so adding one needs no code. Translating the game's own text is a separate question: it comes from the
+user's disc, so it would work as a patch applied locally, like the texture packs, and nothing translated is shipped here.
+
 ## After the custom card engine
 
 ### Drag and drop for the card editor

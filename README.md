@@ -278,8 +278,8 @@ changes. The source shapes that make `mwccpsp` emit the original code are in [CO
 ## Roadmap
 
 Planned, not started ([docs/ROADMAP.md](docs/ROADMAP.md)): **mouse support** (menus, map and duels, the base for a card
-editor's drag and drop), **resolution changing** (render up to 1080p from the page and the desktop app) and
-**drag and drop for the card editor**.
+editor's drag and drop), **resolution changing** (render up to 1080p from the page and the desktop app),
+**multiple languages** (picked automatically from the browser) and **drag and drop for the card editor**.
 
 ## Repository layout
 
