@@ -21,7 +21,7 @@ the same time instead of one item after the other:
 | bridge, import | capture and comparison against the C engine; original cards as data |
 | release | platform matrix, recovery, acceptance report |
 
-`python3 tools/collab.py list` shows what is ready now, by lane. An item is accepted by the maintainer when all its parts
+An item has **at most 20 parts** (`taskgraph.py validate` enforces it), so one reviewer can hold a whole item in mind; if it needs more, split the item instead. `python3 tools/collab.py list` shows what is ready now, by lane. An item is accepted by the maintainer when all its parts
 are. `python3 tools/taskgraph.py validate` checks the graph (references, cycles, tests).
 
 ## Claim rules (enforced by the `Claims` workflow)

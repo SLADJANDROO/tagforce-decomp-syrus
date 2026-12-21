@@ -186,6 +186,8 @@ def cmd_selftest(_):
     ok("W02-A" in taskgraph.claimable("W02-B", items, subs)[1], "part waiting for another part is refused")
     ok("split" in taskgraph.claimable("W02", items, subs)[1], "split item is claimed through its parts")
     ok(not taskgraph.validate(items, subs), "graph validates")
+    many = [dict(id=f"W02-{chr(65 + i)}", parent="W02", requires="", status="PLANNED", owner="", tests="T1", scope="x", acceptance="", lane="l") for i in range(21)]
+    ok(any("limit" in e for e in taskgraph.validate(items, many)), "more than 20 parts per item is refused")
     print("selftest ok")
 
 

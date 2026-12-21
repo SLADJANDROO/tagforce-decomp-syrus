@@ -15,6 +15,7 @@ from pathlib import Path
 
 DIR = Path(__file__).resolve().parent.parent / "docs/duel-engine"
 SCOPE = re.compile(r"^(W\d\d)(-[A-Z])?$")
+MAX_PARTS = 20   # an item is never split into more than this many parts (one reviewer can hold the whole item in mind)
 
 
 def load(directory=DIR):
@@ -94,6 +95,9 @@ def validate(items, subs):
     for n in nodes:
         visit(n, [])
     kids = children(subs)
+    for p, ks in kids.items():
+        if len(ks) > MAX_PARTS:
+            err.append(f"{p} has {len(ks)} parts; the limit is {MAX_PARTS}")
     for p, ks in kids.items():   # a part may not depend on its own parent (the parent is accepted last)
         for k in ks:
             if p in nodes[k]["requires"].split():
