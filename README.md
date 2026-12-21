@@ -234,6 +234,13 @@ The movies work the same way on the native Linux build: the first time one plays
 (not re-encoded) to `assets/movies/<name>.mp4`; replace that file with a better video of the same length and the game
 plays it. The browser build still plays the movies from the disc.
 
+To get every image at once instead of as you play, run `python3 tools/assets_export.py` (about 20 seconds, needs
+`ffmpeg` for the movies). It writes `assets/export/`: all GIM textures and card images as PNG (about 17,000 files,
+330 MB) in folders that mirror the disc, and each movie as an `.mp4` with the video copied. Files that exist are kept.
+These names are for finding and editing images; the game replaces textures by the hash-named files of
+`assets/textures` described above, so a redrawn image still has to be saved under the hash name of the texture it
+replaces (`TAGFORCE_TEXMOD_LOG=1` shows the name of each texture in use).
+
 The files are PNG, not AVIF or WebP: lossless, editable everywhere and fast to write while the game runs. Nothing here
 is smaller than the original; the point is that every graphic is an ordinary file you can replace.
 
