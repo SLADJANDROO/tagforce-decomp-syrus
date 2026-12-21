@@ -2,7 +2,9 @@ name: Portable host services
 on:
   workflow_dispatch:
   push:
-    branches: [portability/host-services]
+    branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
