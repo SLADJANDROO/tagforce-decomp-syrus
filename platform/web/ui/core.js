@@ -8,15 +8,10 @@ const $ = (id) => document.getElementById(id);
 const TF = window.TF = {
   state: { phase: 'idle', iso: null },   // phase: idle -> starting -> running | aborted
   features: [],
-  keys: [   // the legend under the screen: [PSP button, keyboard key]
-    ['D-pad', 'Arrows'], ['✕ confirm', 'Z'], ['○ cancel', 'X'], ['△ menu', 'S'], ['□', 'A'], ['L', 'Q'], ['R', 'W'],
-    ['Start', 'Enter'], ['Select', 'Backspace'],
-  ],
   _on: {},
   on(ev, fn) { (this._on[ev] = this._on[ev] || []).push(fn); },
   emit(ev, d) { (this._on[ev] || []).forEach((fn) => { try { fn(d); } catch (e) { console.error(e); } }); },
   add(f) { this.features.push(Object.assign({ order: 100, kind: 'button' }, f)); this._dirty(); },
-  addKey(label, key) { this.keys.push([label, key]); this._dirty(); },
   get(k, def) { const v = localStorage.getItem('tf.' + k); return v === null ? def : v; },
   set(k, v) { localStorage.setItem('tf.' + k, v); },
   status(text, st) { const s = $('status'); s.textContent = text; s.dataset.state = st || (this.state.phase === 'running' ? 'running' : 'idle'); },
@@ -107,25 +102,83 @@ TF.render = function () {
     });
     return [b, pop];
   }));
-  $('keys').replaceChildren(...this.keys.map(([l, k]) => el('div', { className: 'k' }, el('span', { textContent: l }), el('kbd', { textContent: k }))));
 };
 // the disabled state follows the game's phase; a panel redraws on 'change'
 ['phase', 'change'].forEach((ev) => TF.on(ev, () => TF._dirty()));
 
 // ---- the game ----
-const MASK = { ArrowUp: 0x10, ArrowRight: 0x20, ArrowDown: 0x40, ArrowLeft: 0x80, KeyQ: 0x100, KeyW: 0x200, KeyS: 0x1000,
-               KeyX: 0x2000, KeyZ: 0x4000, KeyA: 0x8000, Enter: 0x8, Backspace: 0x1 };
-let pad = 0;
-function key(e, down) {
-  const m = MASK[e.code];
-  if (!m || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
-  pad = down ? pad | m : pad & ~m;
-  if (window.Module && Module._web_set_pad) Module._web_set_pad(pad);
-  e.preventDefault();
+// Input: every PSP button has a keyboard key and a gamepad button, both rebindable (ui/features/25-controls.js draws the
+// panel). The bindings are kept in localStorage; the left stick always works as the D-pad.
+const BUTTONS = [   // id, label, PSP mask, default key, default gamepad button (standard mapping)
+  ['up', 'D-pad up', 0x10, 'ArrowUp', 12], ['down', 'D-pad down', 0x40, 'ArrowDown', 13],
+  ['left', 'D-pad left', 0x80, 'ArrowLeft', 14], ['right', 'D-pad right', 0x20, 'ArrowRight', 15],
+  ['cross', 'Cross (confirm)', 0x4000, 'KeyZ', 0], ['circle', 'Circle (cancel)', 0x2000, 'KeyX', 1],
+  ['square', 'Square', 0x8000, 'KeyA', 2], ['triangle', 'Triangle (menu)', 0x1000, 'KeyS', 3],
+  ['l', 'L', 0x100, 'KeyQ', 4], ['r', 'R', 0x200, 'KeyW', 5],
+  ['start', 'Start', 0x8, 'Enter', 9], ['select', 'Select', 0x1, 'Backspace', 8],
+];
+const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
+const input = TF.input = {
+  buttons: BUTTONS.map(([id, label, mask]) => ({ id, label, mask })),
+  bind: {}, capture: null,
+  load() {
+    let saved = {}; try { saved = JSON.parse(TF.get('bind', '{}')) || {}; } catch (e) { /* defaults */ }
+    BUTTONS.forEach(([id, , , k, g]) => { this.bind[id] = { key: k, pad: g, ...(saved[id] || {}) }; });
+  },
+  save() { TF.set('bind', JSON.stringify(this.bind)); },
+  reset() { TF.set('bind', '{}'); this.load(); },
+  keyName(c) { return c ? c.replace(/^Key|^Digit/, '').replace(/^Arrow/, '') : '—'; },
+  padName(i) { return i == null ? '—' : (PAD_NAMES[i] || 'Button ' + i); },
+  // assign (kind 'key'|'pad'): the previous owner of the same key/button loses it, so no two buttons share one
+  assign(id, kind, v) { Object.values(this.bind).forEach((b) => { if (b[kind] === v) b[kind] = null; }); this.bind[id][kind] = v; this.save(); },
+  listen(id, kind, done) { this.capture = { id, kind, done }; },
+  cancel() { const c = this.capture; this.capture = null; c && c.done(false); },
+};
+input.load();
+let kb = 0, gp = 0, sent = -1;
+function send() {
+  const v = kb | gp;
+  if (v === sent) return; sent = v;
+  if (window.Module && Module._web_set_pad) Module._web_set_pad(v);
 }
-addEventListener('keydown', (e) => key(e, true));
-addEventListener('keyup', (e) => key(e, false));
-addEventListener('blur', () => { pad = 0; if (window.Module && Module._web_set_pad) Module._web_set_pad(0); });
+function key(e, down) {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+  const c = input.capture;
+  if (c && c.kind === 'key') {
+    if (!down) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.code !== 'Escape') input.assign(c.id, 'key', e.code);
+    input.capture = null; c.done(e.code !== 'Escape'); return;
+  }
+  const b = input.buttons.find((x) => input.bind[x.id].key === e.code);
+  if (!b) return;
+  kb = down ? kb | b.mask : kb & ~b.mask;
+  send(); e.preventDefault();
+}
+addEventListener('keydown', (e) => key(e, true), true);
+addEventListener('keyup', (e) => key(e, false), true);
+addEventListener('blur', () => { kb = 0; send(); });
+
+let lastPad = [];
+(function poll() {
+  const pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
+  let m = 0; const down = [];
+  for (const g of pads) {
+    g.buttons.forEach((b, i) => { if (b.pressed) down[i] = true; });
+    const x = g.axes[0] || 0, y = g.axes[1] || 0;
+    if (x < -.5) down[14] = true; if (x > .5) down[15] = true; if (y < -.5) down[12] = true; if (y > .5) down[13] = true;
+  }
+  const c = input.capture;
+  if (c && c.kind === 'pad') {
+    const i = down.findIndex((d, n) => d && !lastPad[n]);
+    if (i >= 0) { input.assign(c.id, 'pad', i); input.capture = null; c.done(true); }
+  } else {
+    input.buttons.forEach((b) => { const n = input.bind[b.id].pad; if (n != null && down[n]) m |= b.mask; });
+    gp = m; send();
+  }
+  lastPad = down;
+  requestAnimationFrame(poll);
+})();
 
 const viewCtx = $('view').getContext('bitmaprenderer');
 new BroadcastChannel('tf-frame').onmessage = (e) => viewCtx.transferFromImageBitmap(e.data);
@@ -156,7 +209,7 @@ onmessage = (e) => {
   }
 };`;
 
-function setPhase(p) { TF.state.phase = p; document.body.dataset.phase = p; TF.emit('phase', p); }
+function setPhase(p) { TF.state.phase = p; document.body.dataset.phase = p; if (p === 'running') delete document.body.dataset.reveal; if (p === 'running' && document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); TF.emit('phase', p); }
 
 TF.start = function (file) {
   if (TF.state.phase !== 'idle') return;
@@ -213,3 +266,19 @@ if (!self.crossOriginIsolated) TF.log('Not cross-origin isolated: threads need t
 
 // Refracting glass needs backdrop-filter: url(#…), which only Chromium honours; elsewhere the CSS falls back to blur.
 if (navigator.userAgentData) document.documentElement.classList.add('lg');
+
+// While the game runs the bars hide; the pointer in the top or bottom band of the screen (or a key press on a control) shows them.
+{
+  const stage = $('stage'), EDGE = 72;
+  let t = 0;
+  const reveal = (v) => { clearTimeout(t); if (v) { document.body.dataset.reveal = v; } else t = setTimeout(() => { delete document.body.dataset.reveal; }, 900); };
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect(), y = e.clientY - r.top;
+    const bar = $('menus').closest('.bar').getBoundingClientRect(), dock = $('quick').getBoundingClientRect();
+    const shown = document.body.dataset.reveal || '';
+    const top = y < EDGE || (shown.includes('top') && e.clientY < bar.bottom + 24);
+    const bottom = r.height - y < EDGE + 20 || (shown.includes('bottom') && e.clientY > dock.top - 24);
+    reveal([top && 'top', bottom && 'bottom'].filter(Boolean).join(' '));
+  });
+  stage.addEventListener('pointerleave', () => reveal(''));
+}

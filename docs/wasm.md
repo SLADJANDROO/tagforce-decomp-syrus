@@ -171,6 +171,6 @@ copia `ui/` para `build/web/ui` e escreve `ui/manifest.json` (primeiro `lib/*.js
 (vira um menu no topo), `section`, `quick` (também nos controles abaixo da tela), `kind` (`button`, `toggle`, `select`,
 `file`, `panel`), `needs` (`running` ou `disc`: o item fica desabilitado até lá), `order`, `label`, `hint`, `icon`, e
 `run()` / `set(v)` / `onFiles(files)` / `render(box)`. Eventos: `TF.on('running'|'phase'|'change'|'ready', fn)`;
-`TF.get/set` guardam preferências em localStorage; `TF.log`, `TF.status`, `TF.download`, `TF.addKey` completam a API.
+`TF.get/set` guardam preferências em localStorage; `TF.log`, `TF.status`, `TF.download` completam a API. `TF.input` guarda os botões do PSP com tecla e botão de gamepad configuráveis (menu Controls, `ui/features/25-controls.js`); com o jogo rodando as barras se escondem e voltam com o ponteiro nas bordas.
 Visual (tendências de 2026): tokens `oklch` com `light-dark()` (segue o tema do sistema), barra superior em vidro com
 `backdrop-filter`, menus com a API nativa `popover`, container queries na legenda, sem bibliotecas.

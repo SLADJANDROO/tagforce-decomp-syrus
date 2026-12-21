@@ -171,6 +171,10 @@ The CI workflow in `.github/workflows/` runs them.
 
 ## Controls, saves and options
 
+In the browser and desktop app the defaults below can be changed from the **Controls** menu (keyboard and gamepad,
+saved on the device; the left stick always moves the D-pad). While the game runs the top and bottom bars hide;
+move the pointer to the top or bottom edge of the screen to bring them back.
+
 | PSP | Keyboard |
 |---|---|
 | D-pad | arrow keys |

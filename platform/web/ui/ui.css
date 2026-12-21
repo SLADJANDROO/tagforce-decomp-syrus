@@ -55,13 +55,10 @@ main { display: grid; gap: 14px; padding-bottom: 28px; }
 .pill[data-state="busy"] { color: var(--warn); }
 .pill[data-state="error"] { color: var(--err); }
 
-.quick { position: absolute; z-index: 5; bottom: 14px; left: 50%; translate: -50% 0; max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 6px; border-radius: 99px; transition: opacity .25s; }
+.quick { position: absolute; z-index: 5; bottom: 14px; left: 50%; translate: -50% 0; max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 6px; border-radius: 99px; }
 .quick:empty { display: none; }
 .quick .ctl { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 14px; }
 
-/* the dock fades while the pointer is away from the screen and the game is running */
-body[data-phase="running"] .quick:not(:hover):not(:focus-within) { opacity: .0; }
-body[data-phase="running"] .stage:hover .quick, body[data-phase="running"] .stage:focus-within .quick { opacity: 1; }
 
 /* ---- controls ---- */
 button, label.primary { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; padding: 7px 14px; border-radius: 99px;
@@ -99,11 +96,7 @@ select { font: inherit; color: inherit; background: light-dark(rgb(255 255 255 /
 .drop p { margin: 0 0 6px; color: var(--muted); }
 
 /* ---- below the screen: flat, because there is nothing behind it to refract ---- */
-main > .keys, main > .console { width: min(1000px, 100% - 24px); margin-inline: auto; }
-.keys { container-type: inline-size; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
-.keys .k { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--flat); border: 1px solid var(--line); font-size: 13px; }
-.keys kbd { font: 600 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; }
-@container (max-width: 520px) { .keys .k { font-size: 12px; padding: 6px 10px; } }
+main > .console { width: min(1000px, 100% - 24px); margin-inline: auto; }
 main > .console { background: var(--flat); backdrop-filter: none; border-radius: 16px; overflow: hidden; box-shadow: none; border: 1px solid var(--line); }
 .console summary { display: flex; gap: 12px; padding: 8px 14px; cursor: pointer; list-style: none; font-weight: 600; }
 .console summary .muted { font: 12px ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -112,3 +105,17 @@ main > .console { background: var(--flat); backdrop-filter: none; border-radius:
 
 @media (max-width: 640px) { .bar h1 { display: none; } .pill { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .stage { height: auto; aspect-ratio: 480 / 272; min-height: 0; } #view { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- controls panel ---- */
+.bind { display: grid; grid-template-columns: 1fr 7.5rem 7.5rem; gap: 6px; align-items: center; font-size: 13.5px; }
+.bind.head { color: var(--muted); font-size: 12px; font-weight: 600; }
+.chip { justify-content: center; padding: 4px 8px; font-size: 13px; background: light-dark(rgb(255 255 255 / .5), rgb(255 255 255 / .1)); }
+.chip[data-listening="1"] { background: var(--accent); color: light-dark(#fff, oklch(18% .02 250)); }
+.note { color: var(--muted); padding: 2px 12px 4px; }
+
+/* ---- while the game runs the bars slide away; the pointer at the top or bottom edge brings them back ---- */
+.bar, .quick { transition: translate .35s cubic-bezier(.2, .8, .2, 1), opacity .25s; }
+body[data-phase="running"] .bar { translate: 0 calc(-100% - 16px); opacity: 0; }
+body[data-phase="running"] .quick { translate: -50% calc(100% + 20px); opacity: 0; }
+body[data-phase="running"][data-reveal~="top"] .bar, body[data-phase="running"] .bar:has(:focus-visible), body:has(:popover-open) .bar { translate: 0 0; opacity: 1; }
+body[data-phase="running"][data-reveal~="bottom"] .quick, body[data-phase="running"] .quick:has(:focus-visible) { translate: -50% 0; opacity: 1; }
