@@ -77,8 +77,26 @@ static Mpeg *ctx(void *mpeg) { return mpeg && *(Mpeg **)mpeg == &m ? &m : 0; }
 
 /* --- video: ffmpeg -> pipe --- */
 
+#ifdef __EMSCRIPTEN__
+int web_video_open(const unsigned char *buf, int size);
+int web_video_read(unsigned char *dst, int w, int h);
+void web_video_close(void);
+#endif
+
 static void open_video(Mpeg *c, const char *path)
 {
+#ifdef __EMSCRIPTEN__
+    size_t size;
+    unsigned char *d = media_load(path, &size);
+
+    c->veof = 1;
+    if (!d)
+        return;
+    if (size > c->offset && web_video_open(d + c->offset, (int)(size - c->offset)))
+        c->veof = 0;
+    SDL_free(d);
+    return;
+#endif
     char *argv[] = { "ffmpeg", "-nostdin", "-loglevel", "fatal", "-i", (char *)path, "-an", "-f", "rawvideo",
         "-pix_fmt", "rgba", "-fps_mode", "passthrough", "pipe:1", 0 };
 #ifdef HOST_SDL_MEDIA
@@ -113,7 +131,9 @@ static void open_video(Mpeg *c, const char *path)
 
 static void close_video(Mpeg *c)
 {
-#ifdef HOST_SDL_MEDIA
+#ifdef __EMSCRIPTEN__
+    web_video_close();
+#elif defined(HOST_SDL_MEDIA)
     media_stop(c->decoder);
     c->decoder = NULL;
 #else
@@ -145,7 +165,12 @@ static int read_frame(Mpeg *c)
         close_video(c);
         return 0;
     }
-#ifdef HOST_SDL_MEDIA
+#ifdef __EMSCRIPTEN__
+    if (!web_video_read(c->frame, c->w, c->h)) {
+        close_video(c);
+        return 0;
+    }
+#elif defined(HOST_SDL_MEDIA)
     if (!media_read_exact(c->decoder, c->frame, size, 10000)) {
         close_video(c);
         return 0;

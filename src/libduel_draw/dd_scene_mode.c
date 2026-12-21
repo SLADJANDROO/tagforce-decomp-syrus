@@ -828,7 +828,12 @@ int dd_input_on(void)
 /* sends an action on a location to the engine (unless the filter refuses it) */
 void dd_act(int player, int zone, int idx, int act)
 {
+#ifndef __MWERKS__
+    /* port: the libtutorial filter reads (player, zone, idx, act); on MIPS they are still in a0-a3 at the call */
+    if (dd_act_filter == 0 || ((int (*)(int, int, int, int))dd_act_filter)(player, zone, idx, act) != 0) {
+#else
     if (dd_act_filter == 0 || dd_act_filter() != 0) {
+#endif
         dd_view_x10_set(0);
         dv_08835F34(player, zone, idx, act);
     }

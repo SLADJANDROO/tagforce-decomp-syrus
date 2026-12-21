@@ -1,0 +1,116 @@
+# Alvo WebAssembly (wasm32)
+
+Decisão (2026-12-20): o port passa a ter dois alvos, Linux i386 (referência de regressão) e wasm32 (navegador, portanto
+Windows/macOS/Linux sem build nativo). Motivo: wasm32 tem ponteiros de 4 bytes, como a PSP, então as structs mantêm o
+layout e não é preciso o refactor para endereços guest a 32 bits que o x64 exigiria (`tools/audit_host_width.py`:
+581 conversões ponteiro↔inteiro, 39 arquivos que não compilam).
+
+## Estado
+
+| Item | Resultado (observado) |
+|---|---|
+| `make wasm-check`: os 783 `src/*/*.c` para wasm32 (emcc 7.0.5) | 783 / 783, com os controles de layout dos headers (`ds_state_size_check` etc.) passando |
+| `sizeof(DsState)` no wasm32 | `0x2EC`, igual à PSP |
+| `make wasm-web`: probe (`platform/web/probe*.c`) em `build/web/` | roda no node e imprime `layout checks: OK` |
+| `platform/web/index.html` | carrega `probe.js` ou `tagforce.js`; precisa de http (`make wasm-serve`) |
+| Dados dos 23 módulos em assembler wasm32 (`tools/host_data.py --selftest-wasm <m>`) | 23 / 23 montam com emcc; BOOT, libduel_eng, libtitle, libcharalist, libhtml_view: 0 palavras diferentes do ELF |
+| Jogo completo em wasm | **não ligado ainda** |
+
+O clang é mais estrito que o gcc: erros de tipo ponteiro/inteiro dos rascunhos viram avisos por flag (`tools/wasm_build.py`),
+sem mexer em `src/`.
+
+## Usar
+
+    source ~/opt/emsdk/emsdk_env.sh        # emsdk em ~/opt/emsdk (git clone + ./emsdk install latest)
+    make wasm-serve                        # build/web em http://localhost:8000/index.html
+
+## O que falta para o jogo completo (ordem sugerida)
+
+1. ~~Dados dos módulos~~ (feito): `host_data.generate(m, wasm=True)` emite `.section .data.hmd_<m>` / `.bss.hmb_<m>`, `.size` em todo rótulo, `.functype name () -> ()` para as funções apontadas e rótulos locais `L_XXXXXXXX` como símbolos. Falta ainda ligar com os objetos C (`cdefs`, `defsyms`).
+2. **Link**: `tools/host_link.py` usa `ld -r`, `--defsym`, simbolos fracos e version script (ELF/GNU ld). Trocar por `wasm-ld`
+   (via emcc) mantendo a regra de nomes duplicados por módulo.
+3. **Plataforma web** (`platform/web/`, mesma API de `platform/pc`): GE → WebGL2 (reuso de `ge.c` em GLES3), áudio WebAudio/SDL3,
+   mídia sem processo ffmpeg (WebCodecs ou ffmpeg.wasm), arquivos da ISO por seletor de arquivo (leitura em pedaços,
+   sem carregar 700 MB), loop principal sem bloqueio (Asyncify ou threads com SharedArrayBuffer + COOP/COEP).
+4. Rodar o duelo e a história em wasm e comparar contra o build Linux.
+
+## Riscos conhecidos do wasm
+
+- `call_indirect` confere a assinatura exata: os rascunhos do decomp convertem ponteiros de função entre tipos
+  (K&R, retorno `void` contra `int`). Usar `-sEMULATE_FUNCTION_POINTER_CASTS=1` e conferir a lentidão.
+- `.functype name () -> ()` nos dados é só para o montador; o wasm-ld avisa quando a assinatura real difere.
+- `__start_hmd_<m>`/`__stop_*` (reset do `.data` do gmodule em `module.c`) não existem no wasm-ld: emitir rótulos de início/fim.
+- `host_link.py` usa `objcopy --weaken/--globalize/--redefine-sym` e `ld -r --defsym`; o `llvm-objcopy` não cobre tudo em objetos wasm.
+
+## Estado atual (2026-12-21)
+
+O port roda no navegador até a história (título, menu, nome, campo, diálogos). Pendente: áudio (dispositivo nulo),
+vídeo PMF (sem decodificador: a abertura termina na hora), salvamento no IndexedDB (não verificado), duelo (renderiza,
+mas o enquadramento parece cortado e o fluxo trava).
+
+### Ferramentas de teste da página (`platform/web/index.html`)
+
+- **instant text**: força a velocidade de texto instantânea do jogo (`host_text_instant`, `src/BOOT/cfg.c` só fora do mwcc).
+- **Save recording / replay**: grava os botões lidos pelo jogo por número de poll, mais a semente do relógio
+  (`TAGFORCE_RTC`) e o nome; o arquivo JSON reproduz a mesma sessão (escolha o arquivo em *replay* antes da ISO). Não é um
+  save state: as threads do jogo vivem no navegador e não podem ser salvas; a reprodução é determinística o bastante
+  (testado: mesma tela depois de ~2 min).
+- **Save report**: log + estado das threads. **Dump memory**: toda a memória wasm em gzip.
+- `?env=NOME=VALOR,...` na URL repassa variáveis `TAGFORCE_*` ao jogo.
+
+### Armadilhas encontradas
+
+- O jogo distingue ponteiro de id por `valor >= 0x8000000` (78 lugares): o link usa `-sGLOBAL_BASE=134217728`.
+- A newlib do jogo intercepta `vfprintf`/`vsnprintf`/`fread`: o código da plataforma não pode usá-los (`dprintf` próprio
+  em `web_host.c`, `open`/`read` em vez de `fopen`/`fread`).
+- Callbacks declarados `void f();` e definidos com parâmetros: referências só de endereço usam a assinatura real
+  (`WasmObj.retype`); um wrapper com a assinatura do chamador perdia os argumentos.
+
+## Armadilhas de ABI que o MIPS escondia (duelo)
+
+No MIPS uma chamada indireta ou uma struct pequena passam tudo em registradores; em wasm a assinatura conta.
+Encontrados no tutorial/duelo (todos corrigidos só no ramo `#ifndef __MWERKS__`):
+
+- **Struct com bitfield por valor** (`DdLoc`, `DdLoc2`, `DdPos`) vira ponteiro em wasm. Quem chama por ponteiro de
+  função com inteiros (`dd_event_dispatch` → `dd_ev_24/25/26/27/32/52`) ou recebe a struct como número
+  (`tut_card_filter`) lê lixo. Correção: wrappers com `int` / leitura via ponteiro.
+- **Callback declarado `(void)` mas chamado com os registradores do chamador** (`dd_act_filter` →
+  `tut_action_filter(player, zone, idx, kind)`): em wasm os argumentos chegam 0. Correção: passar os argumentos.
+- Varredura feita: declarações de função com struct/escalar divergentes entre arquivos, chamadas indiretas
+  `(void)`/`()`, callbacks registrados entre módulos, funções `void` cujo retorno é usado (só repasses de exports).
+  Nada mais encontrado; sintoma típico de um novo caso: ação aceita pela UI mas rejeitada/ignorada.
+
+## Audio (browser)
+
+`platform/web/web_audio.c` mantém um anel de 8192 frames estéreo S16 (44,1 kHz) por canal na memória compartilhada;
+o `ScriptProcessor` de `Module.webAudioAdd` (pre.js, thread principal) mistura os anéis. O escritor bloqueia com o
+anel cheio (ritmo do jogo como no PSP); se nada consome (AudioContext suspenso antes da primeira tecla), descarta o
+áudio e dorme a duração do bloco. `Module.webAudioStats` {calls, frames, peak} serve de diagnóstico. Filmes PMF
+continuam sem áudio (decodificação pendente).
+
+## Música (Atrac3+) no navegador
+
+`tools/wasm_ffmpeg.sh` compila o decodificador atrac3plus do libavcodec (FFmpeg n7.1.1, LGPL, só WAV/OMA + atrac3/3p)
+para wasm em `build/ffmpeg/install` (fora do repositório). `tools/wasm_link.py` o liga quando existe e compila
+`platform/web/web_atrac.c` com `-DHAVE_FFMPEG_AT3`; `platform/pc/atrac.c` chama `web_at3_decode` (RIFF/AT3 na memória →
+s16 estéreo 44,1 kHz, bloco `SDL_malloc`). Sem as bibliotecas a música fica muda. Armadilhas:
+- não chamar `avformat_find_stream_info`: os argumentos do `av_log` formatam float com o `snprintf` do newlib do jogo,
+  que recursa sem fim (a mesma interposição de `fread`/`vfprintf`);
+- sem decodificador de vídeo os filmes PMF terminam de imediato (`mpeg.c`), com ou sem áudio.
+
+## Estado dos módulos entre cargas
+
+Os gmodules estão ligados num só binário. `mod_reset` (platform/pc/module.c) restaura `.data` e zera `.bss` de cada
+módulo a cada `sceKernelLoadModule`; no wasm isso inclui as globais dos `src/*.c` (faixas por módulo lidas do mapa do
+link, `build/wasmhost/cranges.json`, relink automático na primeira vez). Sem isso o filtro de ações do tutorial
+(`dd_act_filter`) continuava ativo nos duelos normais.
+
+## Outras notas
+
+- Saves: `open/read/write/rename` diretos (o backend de arquivos do SDL usa o `fread` interposto do jogo).
+- Fontes: `platform/pc/font.c` tem fontes de reserva (DejaVu, Droid Sans Fallback) para ★, kana e CJK; no navegador
+  vão no pacote de dados.
+- Velocidade: seletor 1x–8x (`host_set_speed`, relógio do vblank). Retornos de `void` usados por chamadores indiretos:
+  `build/wasmhost/retyped_void.txt` lista os casos.
+- Verificação do ramo PSP: o fonte pré-processado com `-D__MWERKS__` dos arquivos `src/` alterados é idêntico ao do
+  HEAD (as mudanças ficam em `#ifndef __MWERKS__`); `make check-all` precisa do toolchain (`tools/setup_toolchain.sh`).

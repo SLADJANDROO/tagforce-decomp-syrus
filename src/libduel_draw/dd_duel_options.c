@@ -905,10 +905,18 @@ void opt_term(void)
     opt_free();
 }
 
+#ifdef __MWERKS__
 void opt_draw_layer(void *dl)
 {
     opt_draw(dd_mode_draw_one(dl, opt_prev_mode));
 }
+#else
+/* port: the mode table calls it as `list = draw(list)`; on MIPS v0 still holds opt_draw's list */
+void *opt_draw_layer(void *dl)
+{
+    return opt_draw(dd_mode_draw_one(dl, opt_prev_mode));
+}
+#endif
 
 void opt_tick(void)
 {

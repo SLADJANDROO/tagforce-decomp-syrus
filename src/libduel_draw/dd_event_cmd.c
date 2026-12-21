@@ -4,6 +4,16 @@
    phase and turn banners, attack, flip), card moves and stat changes on the field, message windows
    and prompts. The player numbers of the engine are turned into screen sides by dv_player_to_side. */
 #include "dd_field_ui.h"
+#ifndef __MWERKS__
+/* port: the dispatcher (dd_event.c) calls the handlers with plain words; wasm passes a struct with bitfields by
+   pointer, so the handlers that take a DdLoc2 get an int wrapper at the end of the file */
+#define dd_ev_24 dd_ev_24_s
+#define dd_ev_25 dd_ev_25_s
+#define dd_ev_26 dd_ev_26_s
+#define dd_ev_27 dd_ev_27_s
+#define dd_ev_32 dd_ev_32_s
+#define dd_ev_52 dd_ev_52_s
+#endif
 int dd_scene_flags(int mask, int on);
 
 extern int dd_ev_attack[4];            /* 0x08C5479C attacker side, zone, target side, zone */
@@ -1095,3 +1105,27 @@ void dd_voice_enable(int on)
         dd_chara_reset();
     }
 }
+
+#ifndef __MWERKS__
+#undef dd_ev_24
+#undef dd_ev_25
+#undef dd_ev_26
+#undef dd_ev_27
+#undef dd_ev_32
+#undef dd_ev_52
+static DdLoc2 dd_loc2_word(int w)
+{
+    unsigned short h = (unsigned short)w;
+    DdLoc2 l;
+
+    __builtin_memcpy(&l, &h, sizeof l);
+    return l;
+}
+
+int dd_ev_24(int uid, int arg, int from, int to) { return dd_ev_24_s(uid, arg, dd_loc2_word(from), dd_loc2_word(to)); }
+int dd_ev_25(int a, int p, int q) { return dd_ev_25_s(a, dd_loc2_word(p), dd_loc2_word(q)); }
+int dd_ev_26(int p) { return dd_ev_26_s(dd_loc2_word(p)); }
+int dd_ev_27(int p, int a, int b) { return dd_ev_27_s(dd_loc2_word(p), a, (unsigned short)b); }
+int dd_ev_32(int p, int a) { return dd_ev_32_s(dd_loc2_word(p), a); }
+int dd_ev_52(int p) { return dd_ev_52_s(dd_loc2_word(p)); }
+#endif

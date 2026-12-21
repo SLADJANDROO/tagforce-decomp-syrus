@@ -17,6 +17,39 @@
 
 static FT_Library ft;
 static FT_Face face;
+static FT_Face cur;                    /* the face whose glyph slot load_glyph filled (face, or a fallback) */
+static FT_Face fb[4];                  /* fallback faces for what the main one lacks (stars, kana, CJK) */
+static int fb_n, fb_px;
+static const char *fb_candidates[] = {
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/google-droid-sans-fonts/DroidSansFallbackFull.ttf",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    0,
+};
+
+/* TAGFORCE_TTF_FALLBACK (colon separated) or the system fonts above, at the size of the main face */
+static void load_fallbacks(int px)
+{
+    const char *env = getenv("TAGFORCE_TTF_FALLBACK");
+    char buf[1024], *tok, *save;
+    const char **c;
+
+    fb_px = px;
+    if (env) {
+        snprintf(buf, sizeof buf, "%s", env);
+        for (tok = strtok_r(buf, ":", &save); tok && fb_n < 4; tok = strtok_r(0, ":", &save))
+            if (FT_New_Face(ft, tok, 0, &fb[fb_n]) == 0)
+                FT_Set_Pixel_Sizes(fb[fb_n++], 0, px);
+        return;
+    }
+    for (c = fb_candidates; *c && fb_n < 4; c++)
+        if (FT_New_Face(ft, *c, 0, &fb[fb_n]) == 0)
+            FT_Set_Pixel_Sizes(fb[fb_n++], 0, px);
+}
 static unsigned short alt_code = 0x25A1;
 
 static const char *ttf_candidates[] = {
@@ -51,6 +84,7 @@ static int font_ready(void)
 ok:
     px = (p = getenv("TAGFORCE_TTF_PX")) ? atoi(p) : 18;
     FT_Set_Pixel_Sizes(face, 0, px);
+    load_fallbacks(px);
     fprintf(stderr, "font: %s at %d px (ascender %ld, descender %ld, height %ld in 26.6)\n", face->family_name, px,
             (long)face->size->metrics.ascender, (long)face->size->metrics.descender, (long)face->size->metrics.height);
     return 1;
@@ -59,17 +93,25 @@ ok:
 static int load_glyph(unsigned int code, int render)
 {
     unsigned int idx = FT_Get_Char_Index(face, code);
+    int i;
 
+    cur = face;
     if (idx == 0) {
-        static unsigned int seen[16];
-        static int n;
-        int i;
+        for (i = 0; i < fb_n; i++)
+            if ((idx = FT_Get_Char_Index(fb[i], code)) != 0) {
+                cur = fb[i];
+                return FT_Load_Glyph(cur, idx, FT_LOAD_DEFAULT | (render ? FT_LOAD_RENDER : 0)) == 0;
+            }
+        {
+            static unsigned int seen[16];
+            static int n;
 
-        for (i = 0; i < n && seen[i] != code; i++)
-            ;
-        if (i == n && n < 16) {
-            seen[n++] = code;
-            fprintf(stderr, "font: no glyph for U+%04X in %s, using U+%04X\n", code, face->family_name, alt_code);
+            for (i = 0; i < n && seen[i] != code; i++)
+                ;
+            if (i == n && n < 16) {
+                seen[n++] = code;
+                fprintf(stderr, "font: no glyph for U+%04X in %s, using U+%04X\n", code, face->family_name, alt_code);
+            }
         }
         idx = FT_Get_Char_Index(face, alt_code);
     }
@@ -171,7 +213,7 @@ int sceFontGetCharInfo(int font, unsigned int code, SceFontCharInfo *ci)
     memset(ci, 0, sizeof *ci);
     if (!face || !load_glyph(code, 0))
         return 0x80460003;
-    g = &face->glyph->metrics;
+    g = &cur->glyph->metrics;
     ci->bitmap_w = (g->width + 63) >> 6;
     ci->bitmap_h = (g->height + 63) >> 6;
     ci->bitmap_left = g->horiBearingX >> 6;                  /* floor */
@@ -201,7 +243,7 @@ int sceFontGetCharGlyphImage(int font, unsigned int code, SceFontGlyphImage *img
     (void)font;
     if (!face || !load_glyph(code, 1))
         return 0x80460003;
-    bm = &face->glyph->bitmap;
+    bm = &cur->glyph->bitmap;
     for (y = 0; y < (int)bm->rows; y++) {
         int py = y0 + y;
         if (py < 0 || py >= img->buf_h)

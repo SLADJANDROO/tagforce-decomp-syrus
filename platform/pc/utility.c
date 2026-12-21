@@ -9,7 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef HOST_SDL_SAVES
+/* The browser build uses plain open/read/write: SDL's file backend goes through stdio, and the game's own newlib
+   (BOOT/libc_stdio.c) interposes fopen/fread/fwrite over the libc's in this binary (reads came back short and every
+   load failed with 0x80110325). */
+#if defined(HOST_SDL_SAVES) && !defined(__EMSCRIPTEN__)
+#define SD_SDL 1
+#endif
+#ifdef SD_SDL
 #include <SDL3/SDL.h>
 #else
 #include <fcntl.h>
@@ -57,7 +63,7 @@ static int sd_path(const SaveParam *p, const char *file, char *out, int n)
 
 static long file_size(const char *path)
 {
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     SDL_PathInfo info;
     if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || info.size > LONG_MAX)
         return -1;
@@ -72,7 +78,7 @@ static long file_size(const char *path)
 static int sd_load(SaveParam *p)
 {
     char path[640];
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     SDL_IOStream *file;
 #else
     int fd;
@@ -81,7 +87,7 @@ static int sd_load(SaveParam *p)
 
     if (!sd_path(p, p->file_name, path, sizeof path))
         return ERR_RW_ACCESS;
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     n = file_size(path);
     if (n < 0)
         return ERR_LOAD_NO_DATA;
@@ -112,16 +118,17 @@ static int sd_load(SaveParam *p)
 static int sd_save(SaveParam *p)
 {
     char path[640];
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     char parent[640], temporary[672];
     int written;
 #else
-    FILE *f;
+    char temporary[672];
+    int fd, ok;
 #endif
 
     if (!sd_path(p, p->file_name, path, sizeof path))
         return ERR_RW_ACCESS;
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     if (!p->data_buf || p->data_size <= 0 || p->data_size > p->data_buf_size ||
         !sd_path(p, NULL, parent, sizeof parent) || !SDL_CreateDirectory(parent))
         return ERR_SAVE_ACCESS;
@@ -135,11 +142,18 @@ static int sd_save(SaveParam *p)
         return ERR_SAVE_ACCESS;
     }
 #else
-    host_make_parents(path);
-    if (!(f = fopen(path, "wb")))
+    if (!p->data_buf || p->data_size <= 0 || p->data_size > p->data_buf_size)
         return ERR_SAVE_ACCESS;
-    fwrite(p->data_buf, 1, p->data_size, f);
-    fclose(f);
+    host_make_parents(path);
+    snprintf(temporary, sizeof temporary, "%s.pending", path);
+    if ((fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0)
+        return ERR_SAVE_ACCESS;
+    ok = write(fd, p->data_buf, p->data_size) == p->data_size;
+    close(fd);
+    if (!ok || rename(temporary, path) != 0) {
+        unlink(temporary);
+        return ERR_SAVE_ACCESS;
+    }
 #endif
     fprintf(stderr, "savedata: save %s (%d bytes)\n", path, p->data_size);
     return 0;
@@ -153,7 +167,7 @@ static int sd_delete(SaveParam *p)
         return ERR_RW_ACCESS;
     if (file_size(path) < 0)
         return ERR_DELETE_NO_DATA;
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     if (!SDL_RemovePath(path))
         return ERR_RW_ACCESS;
 #else
@@ -161,7 +175,7 @@ static int sd_delete(SaveParam *p)
 #endif
     if (!sd_path(p, 0, path, sizeof path))
         return ERR_RW_ACCESS;
-#ifdef HOST_SDL_SAVES
+#ifdef SD_SDL
     SDL_RemovePath(path);
 #else
     rmdir(path);

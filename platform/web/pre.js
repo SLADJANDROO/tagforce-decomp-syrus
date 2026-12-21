@@ -1,0 +1,96 @@
+// Runs inside the emscripten module scope before the game starts (main thread only).
+//  - node (tests):    TAGFORCE_HOSTDIR=<extracted ISO dir> is mounted with NODEFS at /disc and used as TAGFORCE_ROOT.
+//  - browser:         TAGFORCE_ROOT=/iso is the virtual disc (platform/web/web_disc.c, the I/O worker of index.html);
+//                     the memory stick (saves) is /saves, kept in IndexedDB.
+Module.preRun = Module.preRun || [];
+// Web Audio output (platform/web/web_audio.c): rings of 44.1 kHz stereo S16 frames in shared memory, mixed here
+if (typeof document !== 'undefined') {
+  (function () {
+    var ctx, rings = [], i32, s16, RF = 8192;
+    Module.webAudioStats = { calls: 0, frames: 0, peak: 0 };
+    function mix(e) {
+      var L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length, k, j, p, rd, wr, m, at;
+      L.fill(0); R.fill(0); Module.webAudioStats.calls++;
+      for (j = rings.length - 1; j >= 0; j--) {
+        p = rings[j];
+        if (!Atomics.load(i32, (p >> 2) + 2)) { rings.splice(j, 1); continue; }
+        rd = Atomics.load(i32, p >> 2) >>> 0; wr = Atomics.load(i32, (p >> 2) + 1) >>> 0;
+        m = Math.min((wr - rd) >>> 0, n);
+        for (k = 0; k < m; k++) {
+          at = ((rd + k) & (RF - 1)) * 2 + ((p + 16) >> 1);
+          L[k] += s16[at] / 32768; R[k] += s16[at + 1] / 32768;
+          if (Math.abs(s16[at]) > Module.webAudioStats.peak) Module.webAudioStats.peak = Math.abs(s16[at]);
+        }
+        Atomics.store(i32, p >> 2, (rd + m) | 0); Module.webAudioStats.frames += m;
+      }
+    }
+    Module.webAudioAdd = function (p) {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
+        i32 = new Int32Array(Module.HEAPU8.buffer); s16 = new Int16Array(Module.HEAPU8.buffer);
+        var sp = ctx.createScriptProcessor(2048, 0, 2);
+        sp.onaudioprocess = mix; sp.connect(ctx.destination);
+        Module.webAudioNode = sp;
+        var go = function () { if (ctx.state !== 'running') ctx.resume(); };
+        ['keydown', 'pointerdown', 'click'].forEach(function (ev) { addEventListener(ev, go, true); });
+        go();
+      }
+      rings.push(p);
+    };
+  })();
+}
+Module.preRun.push(function () {
+  ENV.TAGFORCE_TTF = '/font.ttf';
+  var fbs = ['/font_fb0.ttf', '/font_fb1.ttf'].filter(function (f) { return FS.analyzePath(f).exists; });
+  if (fbs.length) ENV.TAGFORCE_TTF_FALLBACK = fbs.join(':');
+  if (typeof process !== 'undefined' && process.env && process.env.TAGFORCE_HOSTDIR) {
+    FS.mkdir('/disc');
+    FS.mount(NODEFS, { root: process.env.TAGFORCE_HOSTDIR }, '/disc');
+    ENV.TAGFORCE_ROOT = '/disc';
+    Object.keys(process.env).forEach(function (k) { if (k.indexOf('TAGFORCE_') === 0 && k !== 'TAGFORCE_HOSTDIR') ENV[k] = process.env[k]; });
+    ENV.TAGFORCE_ROOT = '/disc';
+    if (process.env.TAGFORCE_DUMP_EVERY) {   // thread state on stderr, like `kill -USR1` on the Linux host
+      setInterval(function () { if (Module._host_dump_threads) Module._host_dump_threads(); }, +process.env.TAGFORCE_DUMP_EVERY);
+    }
+    return;
+  }
+  ENV.TAGFORCE_ROOT = '/iso';
+  ENV.TAGFORCE_SAVE = '/saves/ms0';
+  if (Module.webEnv) Object.keys(Module.webEnv).forEach(function (k) { ENV[k] = Module.webEnv[k]; });
+  // saves as {path: base64}: a recording carries the memory stick it started from, a replay runs on exactly that
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); }
+  function walk(dir, out) {
+    FS.readdir(dir).forEach(function (n) {
+      if (n === '.' || n === '..') return;
+      var p = dir + '/' + n, st = FS.stat(p);
+      if (FS.isDir(st.mode)) walk(p, out); else out[p] = b64(FS.readFile(p));
+    });
+    return out;
+  }
+  Module.webSavesSnapshot = function () { try { return walk('/saves', {}); } catch (e) { return {}; } };
+  if (Module.webReplay) {   // replay: a private memory stick holding the recorded saves, nothing from IndexedDB
+    FS.mkdir('/saves');
+    FS.mkdir('/saves/ms0');
+    Object.keys(Module.webReplay.saves || {}).forEach(function (p) {
+      var parts = p.split('/'), d = '';
+      for (var i = 1; i < parts.length - 1; i++) { d += '/' + parts[i]; try { FS.mkdir(d); } catch (e) {} }
+      FS.writeFile(p, Uint8Array.from(atob(Module.webReplay.saves[p]), function (c) { return c.charCodeAt(0); }));
+    });
+    Module.webInitialSaves = Module.webReplay.saves || {};
+    return;
+  }
+  if (typeof indexedDB !== 'undefined' && typeof IDBFS !== 'undefined') {
+    FS.mkdir('/saves');
+    FS.mount(IDBFS, {}, '/saves');
+    addRunDependency('saves');
+    FS.syncfs(true, function () {
+      try { FS.mkdir('/saves/ms0'); } catch (e) {}
+      Module.webInitialSaves = Module.webSavesSnapshot();
+      removeRunDependency('saves');
+    });
+    setInterval(function () { FS.syncfs(false, function () {}); }, 5000);
+  } else {
+    FS.mkdir('/saves');
+    FS.mkdir('/saves/ms0');
+  }
+});

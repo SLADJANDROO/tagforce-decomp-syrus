@@ -111,8 +111,16 @@ void cfg_set_bits_1_0_2(int v)
     c->b1_0_2 = v & 7;
 }
 
+#ifndef __MWERKS__
+int host_text_instant(void); /* platform/pc/kernel.c: test aid, whole dialogs at once */
+#endif
+
 unsigned int cfg_get_byte0_bits4_5(void)
 {
+#ifndef __MWERKS__
+    if (host_text_instant())
+        return 2;
+#endif
     return cfg_get()->bits4_5;
 }
 

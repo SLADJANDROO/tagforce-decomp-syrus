@@ -89,6 +89,14 @@ static int run(char *const argv[])
 
 /* the decoded clip (s16 stereo 44.1 kHz, mmapped), from the cache or through ffmpeg; 0 (silence) without ffmpeg.
    Also used by mpeg.c for the Atrac3+ stream of a movie. */
+#ifdef __EMSCRIPTEN__
+void *web_at3_decode(const unsigned char *buf, int size, size_t *len);   /* platform/web/web_atrac.c: libavcodec in the page */
+
+void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
+{
+    return web_at3_decode(buf, size, len);
+}
+#else
 void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
 {
     unsigned long long h = 0xcbf29ce484222325ULL;
@@ -166,6 +174,8 @@ void *host_at3_decode(const unsigned char *buf, int size, size_t *len)
 #endif
     return p;
 }
+
+#endif
 
 int sceAtracSetDataAndGetID(const unsigned char *buf, int size)
 {

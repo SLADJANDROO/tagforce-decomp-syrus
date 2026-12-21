@@ -103,6 +103,7 @@ static void notify_threads(void) { pthread_cond_broadcast(&cv); }
 static void wait_for_change(void) { pthread_cond_wait(&cv, &cpu); }
 #endif
 static long long t0;
+static long long vb_t0_us;   /* vblank clock anchor (see host_set_speed) */
 static int trace_sched;   /* env TAGFORCE_TRACE_SCHED: log every switch */
 static int trace_pad;     /* env TAGFORCE_TRACE_PAD: pad poll count against time and frames (for TAGFORCE_PAD) */
 
@@ -283,6 +284,7 @@ static int kernel_init(void)
     }
 #endif
     t0 = host_now_us();
+    vb_t0_us = t0;
 #if defined(__GLIBC__)
     /* every allocation from the brk heap, below 0x80000000: the game keeps addresses in 31-bit fields (HeapEnt) */
     mallopt(M_MMAP_MAX, 0);
@@ -514,6 +516,8 @@ int sceKernelCreateSema(const char *name, unsigned int attr, int init, int max, 
 
     sema[uid & 0xFFF].count = init;
     sema[uid & 0xFFF].max = max;
+    if (trace_sched)
+        fprintf(stderr, "sema create %s uid %x idx %d init %d max %d by %s\n", name ? name : "?", uid, uid & 0xFFF, init, max, self->name);
     return uid;
 }
 
@@ -536,6 +540,8 @@ int sceKernelWaitSema(int uid, int n, unsigned int *timeout)
 
     if (!s)
         return ERR_UID;
+    if (trace_sched)
+        fprintf(stderr, "sema wait idx %d n %d count %d by %s\n", (int)(uid & 0xFFF), n, s->count, self->name);
     self->obj = s;
     self->mode = n;
     if (block(p_sema, deadline_of(timeout)))
@@ -564,6 +570,8 @@ int sceKernelSignalSema(int uid, int n)
 
     if (!s)
         return ERR_UID;
+    if (trace_sched)
+        fprintf(stderr, "sema signal idx %d n %d count %d by %s\n", (int)(uid & 0xFFF), n, s->count, self->name);
     if (s->count + n > s->max)
         return 0x8002019D;
     s->count += n;
@@ -864,13 +872,32 @@ int sceRtcGetCurrentTick(unsigned long long *tick)
 
 #define VBLANK_US 16683   /* 59.94 Hz */
 
-int sceDisplayGetVcount(void) { return (int)((host_now_us() - t0) / VBLANK_US); }
+/* Test aid: run the game faster by shortening the vblank period (1 = real time). The count is anchored at the last
+   change so it never jumps. */
+static int vb_speed = 1;
+static long long vb_n0;
+static long long vb_period(void) { return VBLANK_US / vb_speed; }
+static long long vb_count(long long now) { return vb_n0 + (now - vb_t0_us) / vb_period(); }
+
+void host_set_speed(int speed)
+{
+    long long now;
+
+    if (speed < 1) speed = 1;
+    if (speed > 16) speed = 16;
+    now = host_now_us();
+    vb_n0 = vb_count(now);
+    vb_t0_us = now - (now - vb_t0_us) % vb_period();
+    vb_speed = speed;
+}
+
+int sceDisplayGetVcount(void) { return (int)vb_count(host_now_us()); }
 
 int sceDisplayWaitVblankStart(void)
 {
-    long long n = (host_now_us() - t0) / VBLANK_US + 1;
+    long long n = vb_count(host_now_us()) + 1;
 
-    block(p_false, t0 + n * VBLANK_US);
+    block(p_false, vb_t0_us + (n - vb_n0) * vb_period());
     return 0;
 }
 
@@ -1032,6 +1059,10 @@ static void dump_threads(int sig)
 }
 
 __attribute__((constructor)) static void dump_init(void) { signal(SIGUSR1, dump_threads); }
+#ifdef __EMSCRIPTEN__
+/* wasm has no kill(1): the page or the node runner calls this (TAGFORCE_DUMP_EVERY=<ms> in platform/web/pre.js) */
+__attribute__((used)) void host_dump_threads(void) { dump_threads(0); }
+#endif
 
 #endif
 
@@ -1043,3 +1074,16 @@ int sceKernelExitGame(void)
     fprintf(stderr, "sceKernelExitGame\n");
     _Exit(0);
 }
+
+/* Test aid: show whole dialogs at once. The game's own "text speed" option has an instant setting (2); this forces it
+   (env TAGFORCE_TEXT_INSTANT=1, or host_set_text_instant from the browser page). */
+static volatile int text_instant = -1;
+
+int host_text_instant(void)
+{
+    if (text_instant < 0)
+        text_instant = getenv("TAGFORCE_TEXT_INSTANT") != 0;
+    return text_instant;
+}
+
+void host_set_text_instant(int on) { text_instant = on != 0; }

@@ -65,7 +65,7 @@ $(OUT): $(LD_SCRIPT) $(ASM_OBJS) $(C_OBJS) $(BIN_OBJS)
 clean:
 	rm -rf build/asm/$(MODULE) build/src/$(MODULE) build/assets/$(MODULE) $(OUT) build/$(MODULE).map $(LD_SCRIPT) asm/$(MODULE) assets/$(MODULE)
 
-.PHONY: all check check-all clean verify host-check host-lto host-warn host-link host-run
+.PHONY: all check check-all clean verify host-check host-lto host-warn host-link host-run wasm-check wasm-web wasm-serve wasm-browser desktop desktop-run desktop-dist
 
 check-all:
 	@for m in $$(ls build/elf | sed 's/\.elf$$//'); do printf '%s: ' $$m; $(MAKE) --no-print-directory MODULE=$$m check 2>&1 | tail -1; done
@@ -120,3 +120,23 @@ HOST_RUN_SECONDS ?= 60
 host-run: host-link
 	@TAGFORCE_ROOT=$${TAGFORCE_ROOT:-extracted} TAGFORCE_HEADLESS=$${TAGFORCE_HEADLESS:-1} timeout $(HOST_RUN_SECONDS) build/host/tagforce > build/host/run.log 2>&1; \
 	  r=$$?; [ $$r = 124 ] && echo "host-run: alive after $(HOST_RUN_SECONDS) s" || { echo "host-run: exit $$r (build/host/run.log)"; exit 1; }
+
+# wasm (docs/wasm.md): every src/*.c for wasm32 (layout checks run), the browser probe + index.html in build/web, a local server
+wasm-check:
+	@python3 tools/wasm_build.py check
+wasm-web:
+	@python3 tools/wasm_build.py web
+wasm-serve: wasm-web
+	@python3 tools/wasm_build.py serve
+wasm-browser: wasm-web
+	@python3 tools/wasm_build.py browser
+
+# desktop app (platform/desktop/README.md): the web build in Electron; installers for the current OS
+desktop: wasm-web
+	@rm -rf platform/desktop/web && mkdir -p platform/desktop/web
+	@cp build/web/index.html build/web/tagforce.* platform/desktop/web/
+	@cd platform/desktop && npm install --no-audit --no-fund
+desktop-run: desktop
+	@cd platform/desktop && npx electron .
+desktop-dist: desktop
+	@cd platform/desktop && npx electron-builder

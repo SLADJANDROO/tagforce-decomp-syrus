@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yu-Gi-Oh! GX Tag Force — wasm</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #14161a; color: #e6e6e6; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: #9aa0a6; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #3a3f47; background: #23272e; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #view { display: block; width: 960px; max-width: 100%; aspect-ratio: 480 / 272; background: #000; border: 1px solid #3a3f47; outline: none; }
+  #log { height: 200px; overflow: auto; margin: 14px 0 0; padding: 10px; background: #0d0f12; border: 1px solid #3a3f47; border-radius: 6px; white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; }
+  .badge { padding: 2px 8px; border-radius: 10px; background: #23272e; font-size: 12px; }
+  .err { color: #eb5757; } .ok { color: #6fcf97; }
+  table { border-collapse: collapse; margin-top: 14px; } td, th { padding: 2px 14px 2px 0; text-align: left; font-weight: normal; }
+  th { color: #9aa0a6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Yu-Gi-Oh! GX Tag Force — WebAssembly</h1>
+  <p class="sub">The decompiled C of the game, running in your browser. Pick your own disc image of the North American release
+    (ULUS-10136); it is read locally and never uploaded.</p>
+  <div class="row">
+    <label>Disc image <input type="file" id="iso" accept=".iso,.ISO"></label>
+    <span class="badge" id="status">waiting for a disc image</span>
+    <button id="fs" disabled>Fullscreen</button>
+    <label title="Run the game faster (fast-forward); audio is not kept in sync">speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
+    <label title="Show whole dialogs at once instead of letter by letter (forces the game's fastest text speed)"><input type="checkbox" id="instant"> instant text</label>
+    <button id="rec" disabled title="Download the inputs played so far; a recording replays the same run (same random seed, name and buttons)">Save recording</button>
+    <label title="Pick a recording BEFORE choosing the disc image: the game then replays it"><input type="file" id="replay" accept=".json" style="width:7em">replay</label>
+    <button id="report" disabled title="Download the log and the state of every game thread">Save report</button>
+    <button id="memdump" disabled title="Download the whole game memory, gzipped (large)">Dump memory</button>
+  </div>
+  <!-- #canvas is handed to the game's video thread (OffscreenCanvas); the frames come back as bitmaps and are shown on #view -->
+  <canvas id="canvas" width="960" height="544" hidden></canvas>
+  <canvas id="view" width="960" height="544" tabindex="0"></canvas>
+  <table>
+    <tr><th>PSP</th><td>D-pad</td><td>✕</td><td>○</td><td>△</td><td>□</td><td>L / R</td><td>START / SELECT</td></tr>
+    <tr><th>Keyboard</th><td>arrows</td><td>Z</td><td>X</td><td>S</td><td>A</td><td>Q / W</td><td>Enter / Backspace</td></tr>
+  </table>
+  <pre id="log"></pre>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const status = t => $('status').textContent = t;
+function log(t, cls) {
+  const s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = t + '\n';
+  $('log').append(s);
+  $('log').scrollTop = 1e9;
+}
+
+if (location.protocol === 'file:') log('Open this page through a server (make wasm-serve): file:// cannot load .wasm or share memory.', 'err');
+if (!self.crossOriginIsolated) log('Not cross-origin isolated: threads need the COOP/COEP headers that make wasm-serve sends.', 'err');
+
+// ---- the I/O worker: the only place a File can be read synchronously (FileReaderSync) ----
+// Layout of the request in the game's shared memory (IoReq in platform/web/web_disc.c), in 32-bit words:
+// 0 state (0 idle, 1 request, 2 done) 1 offset low 2 offset high 3 length 4 destination 5 result
+const ioSource = `
+let file, i32, u8, base, rd;
+onmessage = (e) => {
+  const d = e.data;
+  if (d.file) { file = d.file; return; }
+  if (!d.attach) return;
+  i32 = new Int32Array(d.buffer); u8 = new Uint8Array(d.buffer); base = d.addr >> 2; rd = new FileReaderSync();
+  for (;;) {
+    const v = Atomics.load(i32, base);
+    if (v !== 1) { Atomics.wait(i32, base, v); continue; }
+    const off = (i32[base + 1] >>> 0) + (i32[base + 2] >>> 0) * 4294967296, len = i32[base + 3] >>> 0, dst = i32[base + 4] >>> 0;
+    let n = 0;
+    try {
+      const ab = rd.readAsArrayBuffer(file.slice(off, off + len));
+      u8.set(new Uint8Array(ab), dst);
+      n = ab.byteLength;
+    } catch (err) { postMessage({ error: String(err) }); }
+    i32[base + 5] = n;
+    Atomics.store(i32, base, 2);
+    Atomics.notify(i32, base);
+  }
+};`;
+
+const viewCtx = $('view').getContext('bitmaprenderer');
+new BroadcastChannel('tf-frame').onmessage = e => viewCtx.transferFromImageBitmap(e.data);
+
+const MASK = { ArrowUp: 0x10, ArrowRight: 0x20, ArrowDown: 0x40, ArrowLeft: 0x80, KeyQ: 0x100, KeyW: 0x200, KeyS: 0x1000,
+               KeyX: 0x2000, KeyZ: 0x4000, KeyA: 0x8000, Enter: 0x8, Backspace: 0x1 };
+let pad = 0;
+function key(e, down) {
+  const m = MASK[e.code];
+  if (!m) return;
+  pad = down ? pad | m : pad & ~m;
+  if (window.Module && Module._web_set_pad) Module._web_set_pad(pad);
+  e.preventDefault();
+}
+addEventListener('keydown', e => key(e, true));
+addEventListener('keyup', e => key(e, false));
+addEventListener('blur', () => { pad = 0; if (window.Module && Module._web_set_pad) Module._web_set_pad(0); });
+$('fs').onclick = () => $('view').requestFullscreen();
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('speed').onchange = () => {
+  localStorage.tfSpeed = $('speed').value;
+  if (window.Module && Module._web_set_speed) Module._web_set_speed(+$('speed').value);
+};
+if (localStorage.tfSpeed) $('speed').value = localStorage.tfSpeed;
+$('instant').onchange = () => {
+  localStorage.tfInstant = $('instant').checked ? '1' : '';
+  if (window.Module && Module._web_set_text_instant) Module._web_set_text_instant($('instant').checked ? 1 : 0);
+};
+// the thread dump goes to the log (stderr); the report is that log plus the browser and the time
+$('report').onclick = () => {
+  if (Module._host_dump_threads) Module._host_dump_threads();
+  setTimeout(() => download('tagforce-report.txt', new Blob([`${new Date().toISOString()}\n${navigator.userAgent}\n\n${$('log').innerText}\n`], { type: 'text/plain' })), 500);
+};
+// the wasm memory is one SharedArrayBuffer: copy it out in slices and gzip it (zero pages shrink to nothing)
+$('memdump').onclick = async () => {
+  const mem = Module.HEAPU8, step = 32 << 20;
+  log(`dumping ${mem.length >> 20} MB...`);
+  const cs = new CompressionStream('gzip'), w = cs.writable.getWriter();
+  const out = new Response(cs.readable).blob();
+  for (let o = 0; o < mem.length; o += step) await w.write(mem.slice(o, Math.min(o + step, mem.length)));
+  await w.close();
+  const blob = await out;
+  download('tagforce-memory.bin.gz', blob);
+  log(`memory dump: ${(blob.size / 1e6).toFixed(1)} MB gzipped`);
+};
+
+function start(file) {
+  $('iso').disabled = true;
+  status('starting');
+  const io = new Worker(URL.createObjectURL(new Blob([ioSource], { type: 'text/javascript' })));
+  io.onmessage = e => e.data.error && log('disc read: ' + e.data.error, 'err');
+  io.postMessage({ file });
+  window.Module = {
+    canvas: $('canvas'),
+    webReplay: replay,
+    print: t => log(t),
+    printErr: t => log(t, /error|abort|fail|unreachable/i.test(t) ? 'err' : ''),
+    onRuntimeInitialized: () => { status('running'); $('fs').disabled = false; $('report').disabled = $('memdump').disabled = $('rec').disabled = false; if (localStorage.tfSpeed) Module._web_set_speed(+localStorage.tfSpeed); if (localStorage.tfInstant) { $('instant').checked = true; Module._web_set_text_instant(1); } $('view').focus(); },
+    onAbort: w => { status('aborted'); log('abort: ' + w, 'err'); },
+    // called by web_disc.c on the first read, with the address of its request; the memory is shared, so the buffer is the game's
+    // ?env=NAME=VALUE,NAME=VALUE passes debugging variables (TAGFORCE_*) to the game
+    webEnv: Object.assign({
+      // the game seeds rand() from the clock: a fixed value (kept in the recording) makes a run repeatable
+      TAGFORCE_RTC: replay ? replay.rtc : String(BigInt(Date.now()) * 1000n + 62135596800000000n),
+    }, replay ? Object.assign({ TAGFORCE_PAD: replay.pad }, replay.nick ? { TAGFORCE_NICK: replay.nick } : {}) : {},
+    Object.fromEntries((new URLSearchParams(location.search).get('env') || '').split(',').filter(Boolean).map(kv => kv.split('=')))),
+    webIoAttach: addr => io.postMessage({ attach: true, addr, buffer: Module.HEAPU8.buffer }),
+  };
+  const s = document.createElement('script');
+  s.src = (new URLSearchParams(location.search).get('build') || 'tagforce') + '.js';
+  s.onerror = () => { status('missing'); log(s.src + ' not found: run make wasm-web after tools/wasm_link.py.', 'err'); };
+  document.body.append(s);
+}
+
+let replay = null;
+$('replay').onchange = async () => {
+  const f = $('replay').files[0];
+  if (!f) return;
+  replay = JSON.parse(await f.text());
+  log(`replay loaded: ${replay.pad.split(',').length} button segments, name ${replay.nick}${replay.note ? ' (' + replay.note + ')' : ''}`);
+};
+$('rec').onclick = () => {
+  const text = Module.UTF8ToString(Module._web_recording());
+  const note = prompt('Note for this recording (what happens at the end):', '') || '';
+  download('tagforce-replay.json', new Blob([JSON.stringify({ version: 1, rtc: Module.ENV.TAGFORCE_RTC, nick: Module.webName || (replay && replay.nick) || '', pad: text, note, saves: Module.webInitialSaves || {} })], { type: 'application/json' }));
+  log(`recording saved: ${text.split(',').length} button segments`);
+};
+$('iso').onchange = () => {
+  const f = $('iso').files[0];
+  if (!f) return;
+  if (f.size < 600e6 || f.size > 800e6) log(`warning: ${f.name} is ${(f.size / 1e6).toFixed(0)} MB; the supported disc is 701.7 MB`, 'err');
+  start(f);
+};
+</script>
+</body>
+</html>

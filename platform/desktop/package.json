@@ -1,0 +1,26 @@
+{
+  "name": "tagforce-desktop",
+  "version": "0.1.0",
+  "description": "Yu-Gi-Oh! GX Tag Force port: desktop shell around the wasm build (needs the user's own disc image)",
+  "main": "main.js",
+  "license": "GPL-3.0",
+  "author": "tagforce-decomp",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "org.tagforce.decomp.desktop",
+    "productName": "TagForce",
+    "files": ["main.js", "package.json"],
+    "extraResources": [{ "from": "web", "to": "web" }],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis", "portable"] },
+    "linux": { "target": ["AppImage", "deb"], "category": "Game" },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.games" }
+  }
+}

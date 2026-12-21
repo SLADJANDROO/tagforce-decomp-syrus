@@ -14,3 +14,12 @@ objdiff.json
 # graphify (grafo de conhecimento local, regerável)
 graphify-out/
 /mods/
+
+# files dropped by the page tools (memory dumps, reports)
+/Heap-*.heapsnapshot
+/tagforce-memory.bin.gz
+/tagforce-report.txt
+/platform/desktop/node_modules/
+/platform/desktop/web/
+/platform/desktop/dist/
+/platform/desktop/package-lock.json

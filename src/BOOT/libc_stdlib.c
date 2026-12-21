@@ -13,6 +13,9 @@
    the split asm (C under NON_MATCHING); the rest are the original instructions as `asm`
    functions with the portable C under `#else`. */
 #include "libc.h"
+#ifndef __MWERKS__
+#include <float.h>
+#endif
 
 typedef struct LibcAtexit {            /* newlib struct _atexit */
     struct LibcAtexit *next;
@@ -347,15 +350,15 @@ static int dtoa_neg(double d)
 
 /* newlib _dtoa_r: digits of d for printf (mode 0 shortest, 2 = ndigits significant, 3 = ndigits
    after the point), *decpt = position of the point, *sign, *rve = end of the digits.
-   ponytail: built on the host snprintf; mode 0 gives 17 significant digits with the trailing
-   zeros removed instead of the shortest round-trip string. */
+   ponytail: digits come from long double arithmetic (113-bit mantissa where it is quad, as in wasm), rounded half up;
+   mode 0 gives 17 significant digits with the trailing zeros removed instead of the shortest round-trip string.
+   It must not format through snprintf: that is the game's own, which prints floats through this function. */
 char *_dtoa_r(void *r, double d, int mode, int ndigits, int *decpt, int *sign, char **rve)
 {
     static char buf[400];
-    char tmp[400];
-    char *p;
+    long double x;
+    int e, i, n;
     char *q;
-    int e;
 
     *sign = dtoa_neg(d);
     if (*sign) {
@@ -377,9 +380,26 @@ char *_dtoa_r(void *r, double d, int mode, int ndigits, int *decpt, int *sign, c
         }
         return buf;
     }
+    /* x in [1, 10) and d = x * 10^e */
+    x = d;
+    e = 0;
+    while (x >= 1e16L) {
+        x /= 1e16L;
+        e += 16;
+    }
+    while (x >= 10.0L) {
+        x /= 10.0L;
+        e++;
+    }
+    while (x < 1e-15L) {
+        x *= 1e16L;
+        e -= 16;
+    }
+    while (x < 1.0L) {
+        x *= 10.0L;
+        e--;
+    }
     if (mode == 3) {
-        snprintf(tmp, sizeof(tmp), "%.*e", 0, d);
-        e = atoi(strchr(tmp, 'e') + 1);
         ndigits += e + 1;
         if (ndigits <= 0) {
             *decpt = -ndigits;
@@ -392,13 +412,32 @@ char *_dtoa_r(void *r, double d, int mode, int ndigits, int *decpt, int *sign, c
     } else if (mode <= 1 || ndigits <= 0) {
         ndigits = mode <= 1 ? 17 : 1;
     }
-    snprintf(tmp, sizeof(tmp), "%.*e", ndigits - 1, d);
-    e = atoi(strchr(tmp, 'e') + 1);
-    for (p = tmp, q = buf; *p != 'e'; p++) {
-        if (*p >= '0' && *p <= '9') {
-            *q++ = *p;
+    if (ndigits > 40) {
+        ndigits = 40;
+    }
+    n = ndigits;
+    for (i = 0; i < n; i++) {
+        int dg = (int)x;
+
+        buf[i] = '0' + dg;
+        x = (x - dg) * 10.0L;
+    }
+    if (x >= 5.0L - 64 * LDBL_EPSILON) {   /* round half up (the tolerance absorbs the scaling error of x), carrying */
+        for (i = n - 1; i >= 0; i--) {
+            if (buf[i] == '9') {
+                buf[i] = '0';
+            } else {
+                buf[i]++;
+                break;
+            }
+        }
+        if (i < 0) {   /* 99.9 -> 100 */
+            memmove(buf + 1, buf, n);
+            buf[0] = '1';
+            e++;
         }
     }
+    q = buf + n;
     while (q > buf + 1 && q[-1] == '0') {
         q--;
     }

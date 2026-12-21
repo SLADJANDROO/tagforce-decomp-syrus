@@ -7,16 +7,23 @@
    PDA cover model in a global "loaded once" (field_pda_cover) that the next load must see as 0, or it points into
    a field heap that was rebuilt in between (the crash in fpda_cover_draw / fcal_free). So the initial .data of
    every gmodule is copied at start-up and put back, with .bss cleared, on each load (host_mod_data, modules.c). */
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-int dprintf(int fd, const char *fmt, ...);
 void *__libc_malloc(unsigned int);   /* the game defines malloc */
 
 typedef struct { const char *module, *name; void *addr; } HostModSym;
 extern const HostModSym host_mod_syms[];
+#ifdef __EMSCRIPTEN__
+#define HOST_MOD_C 1   /* the wasm link also resets the globals of the src/*.c objects (tools/wasm_link.py cranges) */
+typedef struct { const char *module; char *data, *data_end, *bss, *bss_end; char *cdata, *cdata_end, *cbss, *cbss_end; } HostModData;
+#else
 typedef struct { const char *module; char *data, *data_end, *bss, *bss_end; } HostModData;
+#endif
 extern const HostModData host_mod_data[];
-static char *mod_init[64];   /* initial .data of host_mod_data[i] */
+static char *mod_init[64];    /* initial .data of host_mod_data[i] */
+static char *mod_cinit[64];   /* initial C-defined .data of host_mod_data[i] (wasm: the src/*.c globals, host_mod_data cdata) */
 
 __attribute__((constructor)) static void mod_snapshot(void)
 {
@@ -26,6 +33,10 @@ __attribute__((constructor)) static void mod_snapshot(void)
         const HostModData *d = &host_mod_data[i];
         if (d->data && d->data_end > d->data && (mod_init[i] = __libc_malloc(d->data_end - d->data)))
             memcpy(mod_init[i], d->data, d->data_end - d->data);
+#ifdef HOST_MOD_C
+        if (d->cdata && d->cdata_end > d->cdata && (mod_cinit[i] = __libc_malloc(d->cdata_end - d->cdata)))
+            memcpy(mod_cinit[i], d->cdata, d->cdata_end - d->cdata);
+#endif
     }
 }
 
@@ -41,6 +52,12 @@ static void mod_reset(const char *name)
             memcpy(d->data, mod_init[i], d->data_end - d->data);
         if (d->bss && d->bss_end > d->bss)
             memset(d->bss, 0, d->bss_end - d->bss);
+#ifdef HOST_MOD_C
+        if (mod_cinit[i])
+            memcpy(d->cdata, mod_cinit[i], d->cdata_end - d->cdata);
+        if (d->cbss && d->cbss_end > d->cbss)
+            memset(d->cbss, 0, d->cbss_end - d->cbss);
+#endif
         return;
     }
 }
@@ -53,6 +70,9 @@ int sceKernelLoadModule(const char *path, int flags, void *opt)
     const char *b = strrchr(path, '/');
     int i, n;
 
+    if (getenv("TAGFORCE_TRACE_IO"))
+        fprintf(stderr, "module: sceKernelLoadModule(%s)\n", path);
+
     b = b ? b + 1 : path;
     n = strlen(b);
     if (n > 4 && !strcmp(b + n - 4, ".prx"))
@@ -62,7 +82,7 @@ int sceKernelLoadModule(const char *path, int flags, void *opt)
             memcpy(mods[i], b, n < 31 ? n : 31);
             mods[i][n < 31 ? n : 31] = 0;
             mod_reset(mods[i]);
-            dprintf(2, "module: load %s = %d\n", path, i);
+            fprintf(stderr, "module: load %s = %d\n", path, i);
             return i;
         }
     }
@@ -78,7 +98,7 @@ int sceKernelStartModule(int uid, unsigned int args, void *argp, int *status, vo
         return 0x8002012E;
     for (s = host_mod_syms; s->module; s++) {
         if (!strcmp(s->module, mods[uid]) && (!strcmp(s->name, "module_start") || !strcmp(s->name, "module_entry"))) {
-            dprintf(2, "module: start %s (%s)\n", mods[uid], s->name);
+            fprintf(stderr, "module: start %s (%s)\n", mods[uid], s->name);
             r = ((int (*)(unsigned int, void *))s->addr)(args, argp);
             break;
         }
@@ -100,7 +120,7 @@ int sceKernelStopModule(int uid, unsigned int args, void *argp, int *status, voi
 int sceKernelUnloadModule(int uid)
 {
     if (uid > 0 && uid < NMOD) {
-        dprintf(2, "module: unload %s\n", mods[uid]);
+        fprintf(stderr, "module: unload %s\n", mods[uid]);
         mods[uid][0] = 0;
     }
     return 0;

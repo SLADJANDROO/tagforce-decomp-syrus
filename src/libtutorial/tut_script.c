@@ -549,14 +549,23 @@ void tut_event_hook(void)
 }
 
 /* libduel_draw asks before a card is picked from the hand (code = player | zone << 1 | index << 6) */
+#ifdef __MWERKS__
 int tut_card_filter(unsigned short code)
+#else
+/* port: libduel_draw calls it with a DdLoc struct, which wasm passes by pointer (a bitfield struct) */
+int tut_card_filter(const unsigned short *loc)
+#endif
 {
     union {
         unsigned short raw;
         TutZoneRef z;
     } u;
 
+#ifdef __MWERKS__
     u.raw = code;
+#else
+    u.raw = *loc;
+#endif
     if (tut_act_kind == 10) {
         if (u.z.player == 0 && u.z.zone == 11) {
             unsigned short id = duel_list_id(duel_hand_uid(u.z.player, u.z.index));

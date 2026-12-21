@@ -18,11 +18,19 @@
    Debugging: TAGFORCE_GE_TRACE=<frame> logs every draw of that frame, TAGFORCE_GE_SKIP=<n> leaves draw n of it
    out, TAGFORCE_GE_SKIP_VT=<hex> every draw with that vertex type. */
 #define GL_GLEXT_PROTOTYPES
-#ifdef HOST_SDL_VIDEO
+#ifdef __EMSCRIPTEN__   /* browser: WebGL2 = GLES 3.0 (platform/web/web_host.c) */
+#include "video/dispatch.h"
+#include <GLES3/gl3.h>
+#define glClearDepth glClearDepthf
+#define GLSL_VERSION "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n"
+#elif defined(HOST_SDL_VIDEO)
 #include "video/dispatch.h"
 #include <SDL3/SDL_opengl.h>
 #else
 #include <GL/glcorearb.h>
+#endif
+#ifndef GLSL_VERSION
+#define GLSL_VERSION "#version 330 core\n"
 #endif
 #include "video/edram.h"
 #include <math.h>
@@ -130,14 +138,14 @@ static GLuint prog, vao, vbo;
 static GLint u_tex_on, u_func, u_tcc, u_dbl, u_env, u_fog_on, u_fogc, u_atest, u_aref, u_amask, u_uvxf;
 
 static const char *vs_src =
-    "#version 330 core\n"
+    GLSL_VERSION
     "layout(location=0) in vec4 a_pos; layout(location=1) in vec4 a_c0; layout(location=2) in vec3 a_c1;\n"
     "layout(location=3) in vec3 a_uv; layout(location=4) in float a_fog;\n"
     "out vec4 v_c0; out vec3 v_c1; out vec3 v_uv; out float v_fog;\n"
     "void main() { gl_Position = a_pos; v_c0 = a_c0; v_c1 = a_c1; v_uv = a_uv; v_fog = a_fog; }\n";
 
 static const char *fs_src =
-    "#version 330 core\n"
+    GLSL_VERSION
     "in vec4 v_c0; in vec3 v_c1; in vec3 v_uv; in float v_fog;\n"
     "uniform sampler2D u_tex; uniform int u_tex_on, u_func, u_tcc, u_dbl, u_fog_on, u_atest, u_aref, u_amask;\n"
     "uniform vec3 u_env, u_fogc; uniform vec4 u_uvxf;\n"
@@ -228,7 +236,9 @@ static void gl_setup(void)
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 60, (void *)32);
     glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, 60, (void *)44);
     glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, 60, (void *)56);
-    glEnable(GL_DEPTH_CLAMP);
+#ifndef __EMSCRIPTEN__
+    glEnable(GL_DEPTH_CLAMP);   /* WebGL2 has none: geometry past the depth range is clipped there */
+#endif
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     gl_on = 1;
