@@ -17,8 +17,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Guard self-test
-        run: python3 tools/collab.py selftest
+      - name: Guard self-tests and work graph
+        run: |
+          python3 tools/collab.py selftest
+          python3 tools/claim_guard.py selftest
+          python3 tools/progress_site.py selftest
+          python3 tools/taskgraph.py validate
       - name: Pull request rules
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

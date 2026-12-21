@@ -18,7 +18,7 @@ function draw() {
     const b = h('button', { textContent: s === 'all' ? `all (${total})` : s, type: 'button' });
     b.setAttribute('aria-pressed', String(filter === s)); b.onclick = () => { filter = s; draw(); }; return b;
   }));
-  const shown = items.filter((i) => filter === 'all' || i.state === filter);
+  const shown = items.filter((i) => filter === 'all' || i.state === filter || (i.parts || []).some((x) => x.state === filter));
   $('items').replaceChildren(...(shown.length ? shown.map(item) : [h('p', { className: 'empty', textContent: 'Nothing in this state.' })]));
   $('lease').textContent = data.lease_days;
   const claims = data.claims.filter((c) => c.state === 'open');
@@ -31,15 +31,30 @@ function draw() {
   $('repo-link').href = base; $('how-link').href = base + '/blob/main/docs/COLLABORATION.md';
 }
 
+function refs(i, meta) {
+  i.claims.forEach((n) => { const c = data.claims.find((x) => x.number === n); if (c) meta.append(link(`claim #${n} · ${c.owners.join(', ')}`, c.url)); });
+  i.prs.forEach((n) => { const p = data.pulls.find((x) => x.number === n); if (p) meta.append(link(`PR #${n} · ${p.state}`, p.url)); });
+}
+
+function part(x) {
+  const meta = h('div', { className: 'meta' });
+  if (x.waiting_on.length) meta.append(h('span', { textContent: 'waiting for ' + x.waiting_on.join(', ') }));
+  refs(x, meta);
+  return h('li', { dataset: { s: x.state } }, h('div', { className: 'line' }, h('strong', { textContent: x.id }),
+    h('span', { className: 'scope', textContent: x.scope }), h('span', { className: 'chip', textContent: x.state }), x.lane ? h('span', { className: 'meta', textContent: x.lane }) : ''),
+    h('span', { textContent: x.acceptance }), meta);
+}
+
 function item(i) {
   const meta = h('div', { className: 'meta' });
   if (i.waiting_on.length) meta.append(h('span', { textContent: 'waiting for ' + i.waiting_on.join(', ') }));
   if (i.tests.length) meta.append(h('span', { textContent: 'tests ' + i.tests.join(' ') }));
-  i.claims.forEach((n) => { const c = data.claims.find((x) => x.number === n); if (c) meta.append(link(`claim #${n} · ${c.owners.join(', ')}`, c.url)); });
-  i.prs.forEach((n) => { const p = data.pulls.find((x) => x.number === n); if (p) meta.append(link(`PR #${n} · ${p.state}`, p.url)); });
+  refs(i, meta);
+  const parts = i.parts ? h('details', {}, h('summary', { textContent: `${i.parts_accepted}/${i.parts.length} parts accepted · ${i.parts.filter((x) => x.state === 'ready').length} ready to claim` }),
+    h('ul', { className: 'rows parts' }, ...i.parts.map(part))) : '';
   return h('article', { className: 'item', dataset: { s: i.state } },
     h('header', {}, h('span', { className: 'id', textContent: i.id }), h('span', { className: 'scope', textContent: i.scope }), h('span', { className: 'state', textContent: i.state })),
-    h('p', { textContent: i.acceptance }), meta);
+    h('p', { textContent: i.acceptance }), meta, parts);
 }
 
 function claimRow(c) {

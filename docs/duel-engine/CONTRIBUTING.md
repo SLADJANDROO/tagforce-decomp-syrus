@@ -24,7 +24,7 @@ Publish only within the authorization granted for this task.
 
 ## Splitting the first investigation
 
-W01 is the only initial item without dependencies. The coordinator can assign these independent read-only investigations under W01. Use separate report files under the W01 scope. One owner integrates the evidence.
+W01 is the only initial item without dependencies, and it is already split into the parts `W01-A` to `W01-E` of [SUBTASKS.csv](SUBTASKS.csv); the work graph of the other items is there too. The four investigations below are independent and read-only; `W01-E` integrates them. Use separate report files under the W01 scope. One owner integrates the evidence.
 
 | Subtask | Output | Required counterexample |
 |---|---|---|

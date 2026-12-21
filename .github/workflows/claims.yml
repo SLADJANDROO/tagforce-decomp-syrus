@@ -1,0 +1,40 @@
+name: Claims
+# Judges every claim issue when it is opened or edited, and releases idle ones.
+on:
+  issues:
+    types: [opened, edited, reopened]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+concurrency:
+  group: claims
+jobs:
+  judge:
+    if: github.event_name == 'issues' && startsWith(github.event.issue.title, 'claim:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/claim_guard.py selftest
+      - run: python3 tools/claim_guard.py issue "$NUMBER"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          CLAIM_MAINTAINERS: ${{ github.repository_owner }}
+  sweep:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/claim_guard.py sweep
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

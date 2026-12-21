@@ -4,13 +4,41 @@ Everyone works from their own fork or clone, with their own agent, and meets in 
 here needs a shared machine or a shared chat. An agent starts from the repository alone: `AGENTS.md`, this file and the
 documents they link.
 
+## How the work is split
+
+The 14 items of [BACKLOG.csv](duel-engine/BACKLOG.csv) are cut into **parts** in [SUBTASKS.csv](duel-engine/SUBTASKS.csv)
+(`W02-A`, `W02-B`, …). You claim a part, never a split item. Each part names the earlier parts it really needs, and
+the first part of a lane is a small contract (a schema, a header) whose acceptance unlocks the others, so lanes advance at
+the same time instead of one item after the other:
+
+| Lane | What it builds |
+|---|---|
+| trace | baseline evidence, trace schema, first-difference tool |
+| core | state, execution, summons, status, rules |
+| content | card schema, discovery, fixtures |
+| lua | sandbox, queries, operation validation |
+| ai, media | legal-action selection and hints; presentation cues |
+| bridge, import | capture and comparison against the C engine; original cards as data |
+| release | platform matrix, recovery, acceptance report |
+
+`python3 tools/collab.py list` shows what is ready now, by lane. An item is accepted by the maintainer when all its parts
+are. `python3 tools/taskgraph.py validate` checks the graph (references, cycles, tests).
+
+## Claim rules (enforced by the `Claims` workflow)
+
+- The part exists, is not accepted, and **everything it requires is accepted**: no claiming ahead.
+- No other open claim overlaps it (for decompilation ranges: the same module and addresses).
+- At most **2 open claims per person**; the maintainer is exempt.
+- A claim idle for 14 days gets a warning; 7 days after it with no comment, push or active PR it is closed and the part is free.
+
+A refused claim is closed with the reason in a comment; open a new one when it is resolved.
+
 ## The loop
 
-1. **Find work.** `python3 tools/collab.py list` shows duel items whose dependencies are accepted. Decompilation ranges come
+1. **Find work.** `python3 tools/collab.py list` shows the parts whose dependencies are accepted. Decompilation ranges come
    from `tools/list_funcs.py --gaps` ([CONTRIBUTING](../CONTRIBUTING.md)).
-2. **Claim it.** Open an issue with the *Claim work* form, titled `claim: <scope>`. One scope per issue. Look at the open
-   claims first; if the scope (or a part of it) is taken, pick another. A claim with no push or comment for 14 days is
-   released by a maintainer.
+2. **Claim it.** Open an issue with the *Claim work* form, titled `claim: <scope>` (for example `claim: W02-A`). One scope
+   per issue. The `Claims` workflow accepts or refuses it within a minute (see the rules above).
 3. **Start in isolation.** `python3 tools/collab.py start <scope> --issue <N>` makes a git worktree on branch
    `agent/<scope>` from the current `origin/main` and prints the prompt to give your agent. One claim, one branch, one
    worktree, one agent session: parallel agents never share a checkout.

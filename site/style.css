@@ -56,3 +56,6 @@ main { width: min(1080px, 100% - 32px); margin: 0 auto; display: grid; gap: 32px
 footer { width: min(1080px, 100% - 32px); margin: 0 auto; padding: 0 0 32px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .road { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .road li { background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; }
+.item summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.parts { margin-top: 8px; }
+.parts li { border-left: 3px solid var(--c); }

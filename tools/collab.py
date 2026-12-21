@@ -12,14 +12,14 @@ A claim is a GitHub issue titled `claim: <scope>` (scope = duel item such as W01
 The PR says `Claims #N`. See docs/COLLABORATION.md.
 """
 import argparse
-import csv
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BACKLOG = ROOT / "docs/duel-engine/BACKLOG.csv"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import taskgraph  # noqa: E402
 HANDOFF_TEMPLATE = ROOT / "docs/duel-engine/HANDOFF.md"
 REPORTS = "docs/duel-engine/reports"
 
@@ -38,22 +38,16 @@ def git(*a, cwd=ROOT):
     return subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-def backlog():
-    with BACKLOG.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
-
-
-def ready_items(rows):
-    done = {r["id"] for r in rows if r["status"].upper() == "ACCEPTED"}
-    return [r for r in rows if r["status"].upper() == "PLANNED" and not r["owner"]
-            and all(d in done for d in r["requires"].split())]
-
-
 def cmd_list(_):
-    rows = backlog()
-    print("Duel items ready to claim (dependencies accepted, no owner):")
-    for r in ready_items(rows):
-        print(f"  {r['id']:4} {r['scope']:24} {r['acceptance'][:90]}")
+    items, subs = taskgraph.load()
+    st = taskgraph.status_map(items, subs)
+    kids = taskgraph.children(subs)
+    ready = [n for n in subs + [i for i in items if i["id"] not in kids] if taskgraph.is_ready(n, st)]
+    print("Ready to claim now (dependencies accepted, no owner), by lane:")
+    for lane in sorted({n.get("lane", "-") for n in ready}):
+        print(f"[{lane}]")
+        for n in (n for n in ready if n.get("lane", "-") == lane):
+            print(f"  {n['id']:6} {n['scope']:32} {n['acceptance'][:84]}")
     print("\nDecompilation work: MODULE=<m> python3 tools/list_funcs.py --gaps  (see CONTRIBUTING.md)")
     print("Claim by opening an issue titled 'claim: <scope>' first; then: tools/collab.py start <scope> --issue N")
 
@@ -62,8 +56,8 @@ def prompt_for(scope, issue):
     base = git("rev-parse", "HEAD").strip()
     m = DUEL_SCOPE.match(scope)
     if m:
-        rows = {r["id"]: r for r in backlog()}
-        r = rows.get(m.group(1), {})
+        items, subs = taskgraph.load()
+        r = {x["id"]: x for x in items + subs}.get(scope, {})
         return (f"Work on TF1 duel item {scope}. Claim: issue #{issue}. Base SHA {base}.\n"
                 f"Scope: {r.get('scope', '?')}. Acceptance: {r.get('acceptance', '?')}\n"
                 f"Read docs/duel-engine/AGENTS.md, CONTRIBUTING.md and the contracts they link; read docs/COLLABORATION.md.\n"
@@ -79,8 +73,10 @@ def cmd_start(a):
     scope = a.scope
     if not re.fullmatch(r"[A-Za-z0-9._-]+", scope):
         sys.exit("scope: use letters, digits, '.', '_' and '-' (for a range use e.g. libduel_eng-0x08839360)")
-    if DUEL_SCOPE.match(scope) and DUEL_SCOPE.match(scope).group(1) not in {r["id"] for r in backlog()}:
-        sys.exit(f"{scope}: no such item in BACKLOG.csv")
+    if DUEL_SCOPE.match(scope):
+        ok, why = taskgraph.claimable(scope, *taskgraph.load())
+        if not ok:
+            sys.exit(why)
     base = Path(a.root) if a.root else ROOT.parent / (ROOT.name + "-worktrees")
     path = base / scope
     git("fetch", "-q", "origin")
@@ -183,9 +179,13 @@ def cmd_selftest(_):
     ok(not e, f"complete duel PR passes: {e}")
     e, _ = check(["a.c"], {}, "Claims #3", "agent/libduel_eng-0x08839360", "me", {"ok": False, "why": "taken"})
     ok(e == ["taken"], "invalid claim reported")
-    rows = [dict(id="W01", requires="", status="ACCEPTED", owner=""), dict(id="W02", requires="W01", status="PLANNED", owner=""),
-            dict(id="W03", requires="W02", status="PLANNED", owner="")]
-    ok([r["id"] for r in ready_items(rows)] == ["W02"], "ready_items follows dependencies")
+    items = [dict(id="W01", requires="", status="ACCEPTED", owner="", tests="T1"), dict(id="W02", requires="W01", status="PLANNED", owner="", tests="T1")]
+    subs = [dict(id="W02-A", parent="W02", requires="W01", status="PLANNED", owner="", tests="T1"),
+            dict(id="W02-B", parent="W02", requires="W02-A", status="PLANNED", owner="", tests="T1")]
+    ok(taskgraph.claimable("W02-A", items, subs)[0], "part with accepted dependency is claimable")
+    ok("W02-A" in taskgraph.claimable("W02-B", items, subs)[1], "part waiting for another part is refused")
+    ok("split" in taskgraph.claimable("W02", items, subs)[1], "split item is claimed through its parts")
+    ok(not taskgraph.validate(items, subs), "graph validates")
     print("selftest ok")
 
 

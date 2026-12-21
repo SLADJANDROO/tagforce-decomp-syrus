@@ -9,7 +9,6 @@ pull requests of the repository (from the GitHub API; GITHUB_TOKEN is used when 
 reads this file, so it works on GitHub Pages without a server. Without network access the work items are still written.
 """
 import argparse
-import csv
 import datetime as dt
 import json
 import os
@@ -20,7 +19,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BACKLOG = ROOT / "docs/duel-engine/BACKLOG.csv"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import taskgraph  # noqa: E402
 PHASE = "Custom card engine"
 LEASE_DAYS = 14
 CLAIM_TITLE = re.compile(r"^claim:\s*(\S+)", re.I)
@@ -41,7 +41,7 @@ def age_days(ts, now):
     return (now - dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))).days if ts else None
 
 
-def derive(rows, issues, pulls, now):
+def derive(rows, subs, issues, pulls, now):
     """Pure: combine the backlog, claim issues and pull requests into what the page shows."""
     by_id = {r["id"]: r for r in rows}
     claims = []
@@ -65,44 +65,63 @@ def derive(rows, issues, pulls, now):
         state = "merged" if p.get("merged_at") else "closed" if p["state"] == "closed" else "draft" if p.get("draft") else "review"
         prs.append({"number": p["number"], "title": p["title"], "author": p["user"]["login"], "url": p["html_url"], "state": state,
                     "scope": scope, "updated": p["updated_at"], "branch": p["head"]["ref"]})
-    done = {r["id"] for r in rows if r["status"].upper() == "ACCEPTED"}
+    st = {r["id"]: r["status"].upper() for r in rows + subs}
+    kids = {}
+    for x in subs:
+        kids.setdefault(x["parent"], []).append(x)
+
+    def node(r):
+        """State of one claimable node from its requirements, claims and pull requests."""
+        rid = r["id"]
+        mine_c = [c for c in claims if c["scope"].upper() == rid and c["state"] == "open"]
+        mine_p = [p for p in prs if (p["scope"] or "").upper() == rid and p["state"] in ("draft", "review")]
+        waiting = [d for d in r["requires"].split() if st.get(d) != "ACCEPTED"]
+        if st[rid] == "ACCEPTED":
+            s = "accepted"
+        elif any(p["state"] == "review" for p in mine_p):
+            s = "in review"
+        elif mine_c or mine_p or r["owner"]:
+            s = "in progress"
+        elif not waiting:
+            s = "ready"
+        else:
+            s = "blocked"
+        return {"id": rid, "lane": r.get("lane"), "scope": r["scope"], "acceptance": r["acceptance"], "tests": r["tests"].split(),
+                "requires": r["requires"].split(), "state": s, "waiting_on": waiting,
+                "claims": [c["number"] for c in mine_c], "prs": [p["number"] for p in mine_p]}
+
     items = []
     for r in rows:
-        iid = r["id"]
-        mine_c = [c for c in claims if (ITEM.match(c["scope"]) or [None, None])[1] == iid and c["state"] == "open"]
-        mine_p = [p for p in prs if p["scope"] and (ITEM.match(p["scope"]) or [None, None])[1] == iid and p["state"] in ("draft", "review")]
-        deps = r["requires"].split()
-        if r["status"].upper() == "ACCEPTED":
-            st = "accepted"
-        elif any(p["state"] == "review" for p in mine_p):
-            st = "in review"
-        elif mine_c or mine_p or r["owner"]:
-            st = "in progress"
-        elif all(d in done for d in deps):
-            st = "ready"
-        else:
-            st = "blocked"
-        items.append({"id": iid, "requires": deps, "scope": r["scope"], "acceptance": r["acceptance"], "tests": r["tests"].split(),
-                      "state": st, "waiting_on": [d for d in deps if d not in done],
-                      "claims": [c["number"] for c in mine_c], "prs": [p["number"] for p in mine_p]})
+        it = node(r)
+        parts = [node(x) for x in kids.get(r["id"], [])]
+        if parts:
+            it["parts"] = parts
+            if it["state"] != "accepted":
+                ps = {x["state"] for x in parts}
+                it["state"] = ("in review" if "in review" in ps else "in progress" if ps & {"in progress", "accepted"}
+                               else "ready" if "ready" in ps and not it["waiting_on"] else "blocked")
+                if it["state"] == "blocked" and "ready" in ps:
+                    it["state"] = "ready"
+            it["parts_accepted"] = sum(1 for x in parts if x["state"] == "accepted")
+        items.append(it)
+    units = [p for it in items for p in (it.get("parts") or [it])]
     counts = {}
-    for it in items:
-        counts[it["state"]] = counts.get(it["state"], 0) + 1
+    for u in units:
+        counts[u["state"]] = counts.get(u["state"], 0) + 1
     return {"phase": PHASE, "generated": now.isoformat(timespec="seconds"), "lease_days": LEASE_DAYS, "counts": counts,
-            "total": len(items), "items": items, "claims": claims, "pulls": prs}
+            "total": len(units), "items": items, "claims": claims, "pulls": prs}
 
 
 def build(a):
     now = dt.datetime.now(dt.timezone.utc)
-    with BACKLOG.open(encoding="utf-8", newline="") as f:
-        rows = list(csv.DictReader(f))
+    rows, subs = taskgraph.load()
     issues, pulls, note = [], [], None
     try:
         issues = [i for i in api(a.repo, "issues?state=all&per_page=100&sort=updated") if not i.get("pull_request")]
         pulls = api(a.repo, "pulls?state=all&per_page=100&sort=updated&direction=desc")
     except Exception as e:  # keep the site buildable offline and under rate limits
         note = f"GitHub data unavailable: {e}"
-    data = derive(rows, issues, pulls, now)
+    data = derive(rows, subs, issues, pulls, now)
     data["repo"] = a.repo
     if note:
         data["note"] = note
@@ -116,20 +135,23 @@ def build(a):
 
 def selftest():
     now = dt.datetime(2026, 12, 21, tzinfo=dt.timezone.utc)
-    rows = [dict(id="W01", requires="", scope="a", acceptance="x", tests="T1 T2", status="PLANNED", owner=""),
-            dict(id="W02", requires="W01", scope="b", acceptance="y", tests="", status="PLANNED", owner=""),
-            dict(id="W03", requires="", scope="c", acceptance="z", tests="", status="ACCEPTED", owner="")]
+    mk = lambda i, r, st="PLANNED", t="T1": dict(id=i, requires=r, scope=i, acceptance="x", tests=t, status=st, owner="", lane="l", parent=i[:3])
+    rows = [mk("W01", ""), mk("W02", "W01"), mk("W03", "", "ACCEPTED")]
+    subs = [mk("W01-A", ""), mk("W01-B", ""), mk("W02-A", "W01-A")]
     u = {"login": "ana"}
     issues = [{"number": 5, "title": "claim: W01-A", "user": u, "assignees": [], "html_url": "u", "state": "open", "updated_at": "2026-12-01T00:00:00Z"},
               {"number": 6, "title": "unrelated", "user": u, "html_url": "u", "state": "open", "updated_at": "2026-12-20T00:00:00Z"}]
     pulls = [{"number": 9, "title": "t", "user": u, "html_url": "u", "state": "open", "draft": False, "merged_at": None,
               "updated_at": "2026-12-20T00:00:00Z", "head": {"ref": "agent/W01-A"}, "body": "Claims #5"}]
-    d = derive(rows, issues, pulls, now)
+    d = derive(rows, subs, issues, pulls, now)
     states = {i["id"]: i["state"] for i in d["items"]}
     assert states == {"W01": "in review", "W02": "blocked", "W03": "accepted"}, states
+    parts = {p["id"]: p["state"] for p in d["items"][0]["parts"]}
+    assert parts == {"W01-A": "in review", "W01-B": "ready"}, parts
+    assert d["counts"] == {"in review": 1, "ready": 1, "blocked": 1, "accepted": 1}, d["counts"]
     assert d["claims"][0]["stale"] and d["claims"][0]["scope"] == "W01-A" and len(d["claims"]) == 1
     assert d["pulls"][0]["scope"] == "W01-A" and d["pulls"][0]["state"] == "review"
-    d2 = derive(rows, [], [], now)
+    d2 = derive(rows, subs, [], [], now)
     assert {i["id"]: i["state"] for i in d2["items"]}["W01"] == "ready"
     print("selftest ok")
 
