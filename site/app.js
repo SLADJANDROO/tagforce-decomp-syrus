@@ -21,6 +21,7 @@ function draw() {
   const shown = items.filter((i) => filter === 'all' || i.state === filter || (i.parts || []).some((x) => x.state === filter));
   $('items').replaceChildren(...(shown.length ? shown.map(item) : [h('p', { className: 'empty', textContent: 'Nothing in this state.' })]));
   $('lease').textContent = data.lease_days;
+  heat(data.activity || {});
   const claims = data.claims.filter((c) => c.state === 'open');
   $('claims').replaceChildren(...(claims.length ? claims.map(claimRow) : [h('li', { className: 'empty', textContent: 'No open claims. Pick a ready item and open a claim issue.' })]));
   const prs = data.pulls.filter((p) => p.state !== 'closed' || Date.now() - Date.parse(p.updated) < 30 * 864e5);
@@ -43,6 +44,22 @@ function part(x) {
   return h('li', { dataset: { s: x.state } }, h('div', { className: 'line' }, h('strong', { textContent: x.id }),
     h('span', { className: 'scope', textContent: x.scope }), h('span', { className: 'chip', textContent: x.state }), x.lane ? h('span', { className: 'meta', textContent: x.lane }) : ''),
     h('span', { textContent: x.acceptance }), meta);
+}
+
+// A year of squares, one column per week (Monday first), shaded by the day's activity.
+function heat(activity) {
+  const box = $('heat'), day = 864e5, today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const dow = (today.getUTCDay() + 6) % 7, start = new Date(+today - (52 * 7 + dow) * day);
+  const max = Math.max(1, ...Object.values(activity)), cells = [];
+  let total = 0;
+  for (let i = 0; i <= 52 * 7 + dow; i++) {
+    const d = new Date(+start + i * day), key = d.toISOString().slice(0, 10), n = activity[key] || 0;
+    total += n;
+    const lv = n === 0 ? 0 : Math.min(4, 1 + Math.floor(3 * (n - 1) / Math.max(1, max - 1) + (n > 0 && max === 1 ? 3 : 0)));
+    cells.push(h('i', { title: `${key}: ${n} ${n === 1 ? 'contribution' : 'contributions'}`, dataset: { l: lv } }));
+  }
+  box.replaceChildren(...cells);
+  $('act-total').textContent = `${total} contributions (commits and merged pull requests) in the last year`;
 }
 
 function item(i) {

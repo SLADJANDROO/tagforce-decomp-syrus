@@ -24,14 +24,20 @@ Publish only within the authorization granted for this task.
 
 ## Splitting the first investigation
 
-W01 is the only initial item without dependencies, and it is already split into the parts `W01-A` to `W01-E` of [SUBTASKS.csv](SUBTASKS.csv); the work graph of the other items is there too. The four investigations below are independent and read-only; `W01-E` integrates them. Use separate report files under the W01 scope. One owner integrates the evidence.
+W01 is the only initial item without dependencies. It is split into the ten independent, read-only observations `W01-A` to `W01-J` of [SUBTASKS.csv](SUBTASKS.csv), plus `W01-K`, where one owner merges the reports. The same file holds the parts of every other item; claim a part, never a split item. Use separate report files under the part's report directory.
 
-| Subtask | Output | Required counterexample |
+| Part | Output | Required counterexample |
 |---|---|---|
-| W01-A · U01–U03 | catalog.md with load sequence, widths, scale, readers and reload lifetime | Unknown stat queried as a visible number |
-| W01-B · U04, H4 | identity.md with one reached movement and its before/after identity | Two copies of one definition exchange positions |
-| W01-C · U05–U09 | dispatch.md with one handler, presence query, CPU caller and bypass inventory | UI event suppressed while gameplay still changes |
-| W01-D · U10, H1–H6 | decisions.md with chooser, answer writer, view filtering and result consumers | A stale answer arrives after the chooser changes |
+| W01-A · U01 | load sequence and reload lifetime of the borrowed catalog table | Language reload while a reader holds the table |
+| W01-B · U02, U03 | field widths, stat scale, unknown-stat value | Unknown stat queried as a visible number |
+| W01-C · U04 | card id, uid and list capacity through take, put and build | Reserved ids and the 512-entry limit |
+| W01-D · U04, H4 | one reached movement and its before/after identity | Two copies of one definition exchange positions |
+| W01-E · U05, U06 | descriptor tables, the 0x23 exception, presence query | A handler present for one action and absent for another |
+| W01-F · U07 | callers of descriptor resolution and the prototype mismatches | A CPU evaluation that writes |
+| W01-G · U08 | derived stats, source cleanup, queued writes | Source leaves play while a bonus is active |
+| W01-H · U09 | presentation flush versus the authoritative mutation | UI event suppressed while gameplay still changes |
+| W01-I · U10, H1–H3 | chooser and answer writer | A stale answer arrives after the chooser changes |
+| W01-J · U10, H4–H6 | view filtering and the consumers of a result | A hidden field visible in a view |
 
 Use one evidence row per assertion. Record edition, SHA, path, symbol, inputs, readers, writes, fixture, expected result, observation, confidence and open question. Mark static-only, synthetic, observed-US or unresolved. Keep private traces local. A contributor without game data can complete source mapping and synthetic checks while explicitly leaving runtime evidence open.
 
